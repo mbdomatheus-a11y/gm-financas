@@ -564,3 +564,7 @@ Plano no projeto Claude: claude/plano-referencia-meuextrato-2026-11-15.md. 7 ite
 - 18/11/2026: e-mails do app (código de cadastro, recuperar senha, convites, suporte, login seguro, troca de e-mail) recusados pelo Resend (422, remetente inválido no segredo RESEND_FROM_EMAIL do Supabase). Funções do app agora remontam o remetente; pendente: conferir o segredo e publicar as funções.
 
 - 19/11/2026: página de links da bio em /bio/<nome> (só link direto, noindex), administrada em Administração > Site e módulos > Links da bio; visitas e cliques com os dados do registro de acessos (com aceite de cookies). Pendente: rodar docs/sql/2026-11-19-bio-links.sql.
+
+- 21/11/2026: "Parcelas que terminam" agrupadas pelo mês do vencimento da última parcela (como no banco); selo de parcela na tela Despesas mostra "Parcela N/T" do ciclo (e "última"), igual ao banco. Aviso de garantia agora em 30, 7 e 3 dias.
+
+- 21/11/2026: Histórico de preços (aba nova em Notas fiscais, site e app). Itens bipados vão todos para itens_comprados (data, local, preço lido e preço editado, link da nota); só o item marcado "bem durável / com garantia" vira nota fiscal com garantia. Filtros Alimentação, Bens duráveis, Outros; produto agrupado pelo nome que o usuário dá; veredito contra a média dos últimos 6 meses (mínimo de 3 compras); cruzamento com a Lista de compras (média, última compra e veredito). Regras em lib/historico-precos.ts (igual no app). Pendente: rodar docs/sql/2026-11-21-historico-precos.sql antes de publicar.

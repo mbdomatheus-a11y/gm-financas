@@ -35,6 +35,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { classificarItemNota, calcularDepreciacao } from "@/lib/nota-itens-classificacao";
+import { HistoricoPrecos } from "@/components/notas/HistoricoPrecos";
+import { normalizarProduto, tipoPelaCategoria } from "@/lib/historico-precos";
 import { DepreciacaoItem, PresetsVidaUtil } from "@/components/notas/DepreciacaoItem";
 import {
   AcompanharDepreciacaoCampo,
@@ -319,6 +321,8 @@ function NotasPage() {
       subcategoria?: string | null;
       deprecia?: boolean | null;
       meses_depreciacao?: number | null;
+      /** Bem durável / com garantia: só esses itens viram nota fiscal; os demais ficam no histórico de preços. */
+      duravel?: boolean | null;
     }[]
   >([]);
   const [fotosPendentes, setFotosPendentes] = useState<File[]>([]);
@@ -452,6 +456,42 @@ function NotasPage() {
         so_guardar: dados.so_guardar,
       };
 
+      const novaLeitura = !editandoId && itensLidos.length > 0;
+      const duraveis = itensLidos.filter((i) => i.duravel);
+      const soHistorico = novaLeitura && !duraveis.length && !fotosPendentes.length && !dados.depreciar_meses;
+      // Grava TODOS os itens lidos no histórico de preços (separado das notas com garantia).
+      const gravarHistorico = async (notaIdDuravel: string | null) => {
+        if (!novaLeitura) return;
+        const { data: u } = await supabase.auth.getUser();
+        const linhas = itensLidos.map((i) => {
+          const classif = i.categoria ? { categoria: i.categoria, subcategoria: i.subcategoria } : classificarItemNota(i.descricao);
+          const dep = classificarItemNota(i.descricao).sugestaoDepreciacao;
+          return {
+            created_by: u.user?.id ?? null,
+            descricao: i.descricao,
+            descricao_normalizada: normalizarProduto(i.descricao),
+            quantidade: i.quantidade || 1,
+            valor_unitario: i.valor_unitario,
+            valor_unitario_original: i.valor_unitario,
+            valor_total: i.valor_total,
+            categoria: classif.categoria ?? null,
+            subcategoria: classif.subcategoria ?? null,
+            tipo: i.duravel ? "duravel" : tipoPelaCategoria(classif.categoria, !!dep && !!i.deprecia),
+            estabelecimento: dados.estabelecimento || null,
+            data_compra: dados.data_compra,
+            chave_acesso: dados.chave_acesso || null,
+            url_consulta: dados.url_consulta || null,
+            nota_id: i.duravel ? notaIdDuravel : null,
+          };
+        });
+        const { error } = await (supabase as any).from("itens_comprados").insert(linhas);
+        if (error) throw error;
+      };
+      if (soHistorico) {
+        await gravarHistorico(null);
+        return "historico";
+      }
+
       let notaId = editandoId;
       if (notaId) {
         const { error } = await supabase.from("notas_fiscais").update(payload).eq("id", notaId);
@@ -467,7 +507,7 @@ function NotasPage() {
         notaId = data.id;
         if (itensLidos.length) {
           await (supabase.from("nota_itens") as any).insert(
-            itensLidos.map((i) => {
+            (duraveis.length ? duraveis : itensLidos).map((i) => {
               const classif = i.categoria ? { categoria: i.categoria, subcategoria: i.subcategoria } : classificarItemNota(i.descricao);
               return {
                 nota_id: notaId!,
@@ -483,6 +523,7 @@ function NotasPage() {
             }),
           );
         }
+        await gravarHistorico(notaId);
       }
 
       if (dados.depreciar_meses) {
@@ -510,13 +551,14 @@ function NotasPage() {
       }
       return notaId!;
     },
-    onSuccess: () => {
-      toast.success("Nota salva.");
+    onSuccess: (res) => {
+      toast.success(res === "historico" ? "Itens salvos no histórico de preços." : "Nota salva.");
       setForm(null);
       setEditandoId(null);
       setItensLidos([]);
       setFotosPendentes([]);
       void qc.invalidateQueries({ queryKey: ["notas-fiscais"] });
+      void qc.invalidateQueries({ queryKey: ["itens-comprados"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -617,7 +659,7 @@ function NotasPage() {
               }
             : f,
         );
-        setItensLidos(r.itens);
+        setItensLidos(r.itens.map((it: any) => ({ ...it, duravel: !!classificarItemNota(it.descricao).sugestaoDepreciacao })));
         toast.success("Dados da nota obtidos automaticamente.");
       } else {
         toast.info(r.motivo ?? "Preencha os dados manualmente.");
@@ -896,6 +938,7 @@ function NotasPage() {
             <TabsTrigger value="notas">Notas fiscais</TabsTrigger>
             <TabsTrigger value="segmentos">Gastos por tipo</TabsTrigger>
             <TabsTrigger value="depreciacao">Depreciação</TabsTrigger>
+            <TabsTrigger value="precos">Histórico de preços</TabsTrigger>
           </TabsList>
 
           {/* === ABA 1: listagem de notas === */}
@@ -1128,6 +1171,10 @@ function NotasPage() {
           </TabsContent>
 
           {/* === ABA 3: módulo de depreciação === */}
+          <TabsContent value="precos" className="space-y-6">
+            <HistoricoPrecos onAbrirNota={(id) => setDetalhe(id)} />
+          </TabsContent>
+
           <TabsContent value="depreciacao" className="space-y-6">
             {(() => {
               const bensDepreciaveis = notas.filter(contaNosTotais).flatMap((n) =>
@@ -1483,6 +1530,9 @@ function NotasPage() {
                   <p className="text-xs font-semibold">
                     {itensLidos.length} {itensLidos.length === 1 ? "item identificado" : "itens identificados"}
                   </p>
+                  <p className="text-xs text-muted-foreground">
+                    Todos os itens vão para o Histórico de preços, com data e local. Só os marcados como bem durável entram em Notas fiscais com garantia.
+                  </p>
                   <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
                     {itensLidos.map((item, idx) => (
                       <div key={idx} className="space-y-2 rounded-xl bg-muted p-3">
@@ -1501,6 +1551,19 @@ function NotasPage() {
                             {formatBRL(item.valor_total)}
                           </span>
                         </div>
+                        <label className="flex items-center gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={!!item.duravel}
+                            onChange={(e) =>
+                              setItensLidos((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, duravel: e.target.checked } : it)),
+                              )
+                            }
+                            className="size-4 rounded accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                          />
+                          <span className="text-xs text-muted-foreground">Bem durável / com garantia</span>
+                        </label>
                         <label className="flex items-center gap-2 cursor-pointer select-none">
                           <input
                             type="checkbox"

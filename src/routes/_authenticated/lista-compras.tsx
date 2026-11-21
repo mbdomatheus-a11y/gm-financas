@@ -60,6 +60,7 @@ import { appSupabase } from "@/integrations/supabase/app-types";
 import { usePermissoes, useProfile, useSession } from "@/hooks/useAuthData";
 import { useDespesas, useFaturasMes, useProfilesList, useReceitas } from "@/hooks/useFinance";
 import { useCotacao } from "@/hooks/useCotacao";
+import { DicaPreco } from "@/components/notas/DicaPreco";
 import { lancamentosPorCompetencias } from "@/lib/recorrencia";
 import { aplicarRegrasFaturaMes } from "@/lib/fatura-mes";
 import { addMonths, formatDate, formatBRL, monthKey, toBRL, toISODate, competenciaAtual } from "@/lib/format";
@@ -527,6 +528,7 @@ function ListaComprasPage() {
               </Badge>
             )}
           </div>
+          {!item.comprado && <DicaPreco nome={item.nome} preco={Number(item.valor_estimado) || null} />}
 
           <p className="truncate text-xs text-muted-foreground tabular-nums mt-0.5">
             {categoriaLabel(item.categoria)} · pedido em{" "}
@@ -799,6 +801,8 @@ function ListaComprasPage() {
             <Plus className="size-4" /> Adicionar
           </Button>
         </div>
+
+        <DicaPreco nome={nome} preco={Number(valorEstimadoInput.replace(",", ".")) || null} />
 
         {/* Prévia em tempo real da gamificação ao digitar valor estimado */}
         {(() => {

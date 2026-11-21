@@ -156,7 +156,7 @@ function liberado(cfg: ConfigAlerta | undefined): boolean {
 /**
  * Avisos de data que entraram na janela (antecedência de config_alertas): parcela vence, fatura fecha
  * ou vence, garantia acabando, parcelas que terminam. Padrões: parcela e fatura vence hoje/amanhã,
- * fatura fecha hoje, garantia 30/7/1 dia (igual ao comportamento anterior).
+ * fatura fecha hoje, garantia 30/7/3 dias (igual ao comportamento anterior).
  */
 export async function gerarAvisosDeData(db: any, agora = new Date()): Promise<number> {
   const { porTipo } = await carregarConfigAlertas(db);
@@ -229,7 +229,7 @@ export async function gerarAvisosDeData(db: any, agora = new Date()): Promise<nu
 
   if (liberado(cfgGarantia)) {
     const ant = Math.max(0, cfgGarantia!.antecedencia_dias ?? 30);
-    const marcos = [...new Set([1, 7, 30, ant].filter((m) => m <= ant))].sort((a, b) => a - b);
+    const marcos = [...new Set([3, 7, 30, ant].filter((m) => m <= ant))].sort((a, b) => a - b);
     const { data: notas } = await db
       .from("notas_fiscais")
       .select("id,estabelecimento,descricao,garantia_fim,grupo_id,arquivada")
