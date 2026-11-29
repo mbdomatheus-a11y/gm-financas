@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { exigirMaioridade } from "@/lib/termos-aceite";
 import { z } from "zod";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { getRequest } from "@tanstack/react-start/server";
@@ -360,6 +361,8 @@ export const atualizarMeusDados = createServerFn({ method: "POST" })
       .parse(v),
   )
   .handler(async ({ data, context }) => {
+    // Termos, item 4.2: a data de nascimento do perfil também precisa ser de maior de idade.
+    if (data.dataNascimento) exigirMaioridade(data.dataNascimento);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
 

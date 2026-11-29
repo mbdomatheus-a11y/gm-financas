@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { menorDeIdade, metadadosAceite, MSG_MENOR_DE_IDADE } from "@/lib/termos-aceite";
+import { exigirMaioridade, metadadosAceite } from "@/lib/termos-aceite";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isValidCpf, onlyDigits } from "@/lib/cpf";
 
@@ -178,7 +178,7 @@ export const aceitarConvite = createServerFn({ method: "POST" })
         cpf: z.string().trim().optional().nullable(),
         email: z.string().trim().email("E-mail inválido"),
         telefone: z.string().trim().max(20).optional().nullable(),
-        dataNascimento: z.string().max(10).optional().nullable(),
+        dataNascimento: z.string().min(10, "Informe sua data de nascimento").max(10),
         senha: z.string().min(8).max(72),
         turnstileToken: z.string().optional(),
         codigoEmail: z.string().max(12).optional(),
@@ -198,13 +198,7 @@ export const aceitarConvite = createServerFn({ method: "POST" })
       }
     }
 
-    if (data.dataNascimento) {
-      const nascimento = new Date(data.dataNascimento);
-      if (Number.isNaN(nascimento.getTime()) || nascimento > new Date()) {
-        throw new Error("Data de nascimento inválida");
-      }
-      if (menorDeIdade(nascimento)) throw new Error(MSG_MENOR_DE_IDADE);
-    }
+    exigirMaioridade(data.dataNascimento);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
@@ -415,11 +409,7 @@ export const criarContaSemConvite = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     if (!isValidCpf(data.cpf)) throw new Error("CPF inválido");
 
-    const nascimento = new Date(data.dataNascimento);
-    if (Number.isNaN(nascimento.getTime()) || nascimento > new Date()) {
-      throw new Error("Data de nascimento inválida");
-    }
-    if (menorDeIdade(nascimento)) throw new Error(MSG_MENOR_DE_IDADE);
+    exigirMaioridade(data.dataNascimento);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;

@@ -3,6 +3,7 @@ import {
   Outlet,
   redirect,
   useNavigate,
+  useRouter,
   useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -17,6 +18,7 @@ import { IdiomaProvider } from "@/hooks/useIdioma";
 import { ExclusaoAgendadaModal } from "@/components/ExclusaoAgendadaModal";
 import { BoasVindasExemplos } from "@/components/BoasVindasExemplos";
 import { BoasVindas } from "@/components/boas-vindas/BoasVindas";
+import { ConfirmarIdade } from "@/components/ConfirmarIdade";
 import { ConfigurarCicloGate } from "@/components/ciclo/ConfigurarCiclo";
 import { useUltimaTela } from "@/lib/ultima-tela";
 import { useModulosGlobais, useSession, type ModuloGlobal } from "@/hooks/useAuthData";
@@ -30,7 +32,7 @@ export const Route = createFileRoute("/_authenticated")({
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("senha_temporaria,ativo")
+      .select("senha_temporaria,ativo,data_nascimento")
       .eq("id", data.user.id)
       .maybeSingle();
 
@@ -41,7 +43,9 @@ export const Route = createFileRoute("/_authenticated")({
     if (profile.senha_temporaria && location.pathname !== "/nova-senha") {
       throw redirect({ to: "/nova-senha" });
     }
-    return { user: data.user };
+    // 29/11/2026: login social não passa pelo cadastro; a data de nascimento é pedida uma vez (Termos, item 4.2).
+    const viaSocial = String(data.user.app_metadata?.provider ?? "email") !== "email";
+    return { user: data.user, precisaIdade: viaSocial && !profile.data_nascimento };
   },
   component: Protegido,
 });
@@ -68,6 +72,8 @@ const MODULO_POR_ROTA: Record<string, ModuloGlobal> = {
 function Protegido() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
+  const router = useRouter();
+  const { precisaIdade } = Route.useRouteContext();
   const { habilitado, isLoading } = useModulosGlobais();
   // Enquanto o aviso de boas-vindas estiver na tela (modal bloqueante), o
   // tour guiado espera — evita os dois disputando a tela ao mesmo tempo.
@@ -90,6 +96,7 @@ function Protegido() {
     if (!isLoading && modulo && !habilitado(modulo))
       void navigate({ to: "/inicio", replace: true });
   }, [pathname, isLoading, habilitado, navigate]);
+  if (precisaIdade) return <ConfirmarIdade onConfirmado={() => void router.invalidate()} />;
   return (
     <InactivityGuard>
       <IdiomaProvider>

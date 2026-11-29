@@ -39,6 +39,7 @@ import { SocialAuthButtons } from "@/components/SocialAuthButtons";
 import { obterConfiguracaoAcesso } from "@/lib/configuracoes-site.functions";
 import { rotaDaTelaInicial } from "@/lib/tela-inicial-padrao";
 import { criarContaSemConvite } from "@/lib/convites-livres.functions";
+import { MSG_MENOR_DE_IDADE, MSG_NASCIMENTO_INVALIDA, situacaoNascimento } from "@/lib/termos-aceite";
 import { enviarCodigoCadastro } from "@/lib/verificacao-email.functions";
 import { DialogoCodigoEmail } from "@/components/DialogoCodigoEmail";
 import { garantirPerfilUsuarioOAuth } from "@/lib/seguranca-conta.functions";
@@ -295,6 +296,17 @@ function CriarContaForm({ token }: { token: string | undefined }) {
       toast.error("E-mail inválido");
       return;
     }
+    const situacaoIdade = situacaoNascimento(form.dataNascimento);
+    if (situacaoIdade !== "ok") {
+      toast.error(
+        situacaoIdade === "menor"
+          ? MSG_MENOR_DE_IDADE
+          : form.dataNascimento
+            ? MSG_NASCIMENTO_INVALIDA
+            : "Informe sua data de nascimento",
+      );
+      return;
+    }
     if (form.senha.length < 8) {
       toast.error("A senha deve ter ao menos 8 caracteres");
       return;
@@ -330,7 +342,7 @@ function CriarContaForm({ token }: { token: string | undefined }) {
             cpf: cpfLimpo || undefined,
             email: form.email.trim(),
             telefone: form.telefone.trim() || undefined,
-            dataNascimento: form.dataNascimento || undefined,
+            dataNascimento: form.dataNascimento,
             senha: form.senha,
             codigoEmail,
             aceitouDocumentos: true as const,
@@ -343,7 +355,7 @@ function CriarContaForm({ token }: { token: string | undefined }) {
           cpf: cpfLimpo || undefined,
           email: form.email.trim(),
           telefone: form.telefone.trim() || undefined,
-          dataNascimento: form.dataNascimento || undefined,
+          dataNascimento: form.dataNascimento,
           senha: form.senha,
           codigoEmail,
           aceitouDocumentos: true as const,
@@ -521,6 +533,17 @@ function OnboardingWizard({
         toast.error("Informe um e-mail válido");
         return;
       }
+      const situacaoIdade = situacaoNascimento(form.dataNascimento);
+      if (situacaoIdade !== "ok") {
+        toast.error(
+          situacaoIdade === "menor"
+            ? MSG_MENOR_DE_IDADE
+            : form.dataNascimento
+              ? MSG_NASCIMENTO_INVALIDA
+              : "Informe sua data de nascimento",
+        );
+        return;
+      }
     }
     if (currentStepId === "senha") {
       if (!temTamanhoMinimo) {
@@ -680,7 +703,7 @@ function OnboardingWizard({
             <div className="space-y-3.5">
               <div className="text-center space-y-1">
                 <h2 className="text-xl font-bold">Crie sua conta :)</h2>
-                <p className="text-xs text-muted-foreground">Só nome e e-mail. O celular é opcional.</p>
+                <p className="text-xs text-muted-foreground">Só o básico. O celular é opcional.</p>
               </div>
 
               <div className="space-y-1">
@@ -731,7 +754,24 @@ function OnboardingWizard({
                   />
                 </div>
               </div>
-
+              <div className="space-y-1">
+                <Label htmlFor="c-nascimento" className="text-xs font-semibold">
+                  Data de nascimento
+                </Label>
+                <Input
+                  id="c-nascimento"
+                  type="date"
+                  autoComplete="bday"
+                  min="1900-01-01"
+                  max={new Date().toISOString().slice(0, 10)}
+                  value={form.dataNascimento}
+                  onChange={(e) => setForm({ ...form, dataNascimento: e.target.value })}
+                  className="h-11 text-sm"
+                />
+                {form.dataNascimento && situacaoNascimento(form.dataNascimento) === "menor" ? (
+                  <p className="text-xs text-destructive">{MSG_MENOR_DE_IDADE}</p>
+                ) : null}
+              </div>
             </div>
           )}
 

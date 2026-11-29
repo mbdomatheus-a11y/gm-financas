@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { menorDeIdade, metadadosAceite, MSG_MENOR_DE_IDADE } from "@/lib/termos-aceite";
+import { exigirMaioridade, metadadosAceite } from "@/lib/termos-aceite";
 import { isValidCpf } from "@/lib/cpf";
 
 const schemaCadastroLivre = z.object({
@@ -9,7 +9,7 @@ const schemaCadastroLivre = z.object({
   senha: z.string().min(8, "Senha deve ter ao menos 8 caracteres"),
   cpf: z.string().optional(),
   telefone: z.string().optional(),
-  dataNascimento: z.string().optional(),
+  dataNascimento: z.string().min(10, "Informe sua data de nascimento"),
   turnstileToken: z.string().optional(),
   codigoEmail: z.string().max(12).optional(),
   aceitouDocumentos: z.literal(true),
@@ -39,10 +39,8 @@ export const criarContaSemConvite = createServerFn({ method: "POST" })
 
     // 2. Turnstile agora é conferido ao enviar o código de e-mail (o token só vale uma vez).
 
-    // Termos, item 4.2: só maiores de 18 anos.
-    if (data.dataNascimento && menorDeIdade(new Date(data.dataNascimento))) {
-      throw new Error(MSG_MENOR_DE_IDADE);
-    }
+    // Termos, item 4.2: só maiores de 18 anos (data de nascimento obrigatória no cadastro).
+    exigirMaioridade(data.dataNascimento);
 
     // 3. Validar CPF se fornecido
     if (data.cpf) {
