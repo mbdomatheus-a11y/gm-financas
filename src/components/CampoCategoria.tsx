@@ -180,7 +180,7 @@ export function CampoCategoria({
         type="button"
         aria-label={ariaLabel ?? "Categoria"}
         onClick={() => setAberto(true)}
-        className="flex h-11 w-full items-center gap-3 rounded-xl border border-input bg-background px-4 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+        className="campo-categoria flex h-11 w-full items-center gap-3 rounded-xl border border-input bg-background px-4 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
       >
         <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: atual?.cor || "var(--primary)" }} />
         <span className={cn("flex-1 truncate", !valor && "text-muted-foreground")}>{valor || "Escolher categoria"}</span>

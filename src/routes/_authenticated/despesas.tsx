@@ -59,6 +59,7 @@ import { OrdemGastosControle } from "@/components/OrdemGastosControle";
 import { ORDEM_GASTOS_PADRAO, type OrdemGastos, ordenarGastos } from "@/lib/ordem-gastos";
 import { usePrivacidadeValores } from "@/hooks/usePrivacidadeValores";
 import { Field } from "@/routes/_authenticated/receitas";
+import { mascararMoeda, lerMoeda, moedaParaCampo } from "@/lib/moeda-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -180,6 +181,20 @@ export const Route = createFileRoute("/_authenticated/despesas")({
   component: DespesasPage,
 });
 
+/** Nome do campo como aparece na tela, para a mensagem de erro. */
+const NOME_CAMPO: Record<string, string> = {
+  descricao: "Descrição",
+  valor_total: "Valor",
+  moeda: "Moeda",
+  categoria: "Categoria",
+  tipo: "Tipo",
+  data_compra: "Data da compra",
+  total_parcelas: "Número de parcelas",
+  data_primeira_parcela: "Data da 1ª parcela",
+  responsavel: "Responsável",
+  observacoes: "Observações",
+};
+
 const schema = z.object({
   descricao: z.string().trim().min(2, "Descrição obrigatória").max(120),
   valor_total: z.number().positive("Valor deve ser maior que zero"),
@@ -262,6 +277,14 @@ function DespesasPage() {
   const soma = useSelecaoSoma();
   const [idsExcluidosSimulacao, setIdsExcluidosSimulacao] = useState<Set<string>>(new Set());
   const [form, setForm] = useState<any>(novoForm("fixa"));
+  // 29/11/2026: campos obrigatórios que faltaram no último "Salvar", destacados em vermelho.
+  const [errosCampos, setErrosCampos] = useState<Record<string, string>>({});
+  const limparErro = (campo: string) =>
+    setErrosCampos((e) => {
+      if (!e[campo]) return e;
+      const { [campo]: _x, ...resto } = e;
+      return resto;
+    });
   const [duplicata, setDuplicata] = useState<any | null>(null);
   // 07/11/2026: "Conta ou cartão" (contas bancárias do módulo Contas) e tags no formulário.
   const contasPg = useContasComSaldo(receitas as any, despesas as any);
@@ -359,7 +382,7 @@ function DespesasPage() {
 
   const responsaveis = [...perfis.map((p: any) => p.nome), RESPONSAVEIS_EXTRA];
 
-  const valorDigitado = Number(String(form.valor_total).replace(",", ".")) || 0;
+  const valorDigitado = lerMoeda(form.valor_total);
   const parcelasInformadas = Math.max(1, Number(form.total_parcelas) || 1);
   const ehFixa = form.tipo === "fixa";
   const semPrazo = ehFixa && form.recorrencia_duracao === "sem_prazo";
@@ -490,7 +513,7 @@ function DespesasPage() {
     setForm({
       ...novoForm(d.tipo ?? "fixa"),
       descricao: d.descricao ?? "",
-      valor_total: String(fixa ? mensal : Number((Number(d.valor_total ?? 0) / n).toFixed(2))),
+      valor_total: moedaParaCampo(fixa ? mensal : Number((Number(d.valor_total ?? 0) / n).toFixed(2))),
       moeda: d.moeda ?? "BRL",
       categoria: d.categoria ?? "",
       tipo: d.tipo ?? "fixa",
@@ -521,7 +544,7 @@ function DespesasPage() {
 
   const salvar = useMutation({
     mutationFn: async (_opcoes?: { continuar?: boolean }) => {
-      const parsed = schema.parse({
+      const validacao = schema.safeParse({
         descricao: form.descricao,
         valor_total: valorNum,
         moeda: form.moeda,
@@ -534,6 +557,20 @@ function DespesasPage() {
         observacoes: form.observacoes || null,
         economia_conquistada: !!form.economia_conquistada,
       });
+      if (!validacao.success) {
+        const erros: Record<string, string> = {};
+        for (const issue of validacao.error.issues) {
+          const campo = String(issue.path[0] ?? "");
+          if (campo && !erros[campo]) erros[campo] = issue.message;
+        }
+        setErrosCampos(erros);
+        const nomes = Object.keys(erros).map((c) => NOME_CAMPO[c] ?? c);
+        throw new Error(
+          nomes.length === 1 ? `Preencha o campo ${nomes[0]}.` : `Preencha os campos: ${nomes.join(", ")}.`,
+        );
+      }
+      setErrosCampos({});
+      const parsed = validacao.data;
       const [tipoPg, idPg] = String(form.pagamento).split(":");
       // conta_id só vai no payload quando há conta escolhida e o módulo Contas existe
       // (migration aplicada). Na edição, limpa a conta antiga se o usuário trocou para cartão.
@@ -687,7 +724,7 @@ function DespesasPage() {
       setForm(novoForm(tab === "fixa" ? "fixa" : "variavel"));
       qc.invalidateQueries();
     },
-    onError: (e: any) => toast.error(e?.errors?.[0]?.message ?? e.message ?? "Erro ao salvar"),
+    onError: (e: any) => toast.error(e?.issues?.[0]?.message ?? e?.message ?? "Erro ao salvar"),
   });
 
   const togglePaga = useMutation({
@@ -1958,6 +1995,26 @@ function DespesasPage() {
                     setGrupoExpandido(grupoExpandido === grupo.key ? null : grupo.key)
                   }
                 >
+                  {/* 29/11/2026: seletor discreto do cartão inteiro para a soma; convive com a seleção item a item. */}
+                  <span
+                    className="-ml-1 flex items-center"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
+                    <Checkbox
+                      className="size-4 opacity-60 hover:opacity-100 data-[state=checked]:opacity-100 data-[state=indeterminate]:opacity-100"
+                      checked={
+                        soma.todosMarcados(grupo.itens.map((d: any) => d.id))
+                          ? true
+                          : soma.algumMarcado(grupo.itens.map((d: any) => d.id))
+                            ? "indeterminate"
+                            : false
+                      }
+                      onCheckedChange={() => soma.alternarVarios(grupo.itens.map((d: any) => d.id))}
+                      aria-label={`Somar todos os gastos de ${grupo.label || "este cartão"}`}
+                      title="Somar este cartão"
+                    />
+                  </span>
                   {grupo.banco ? (
                     <IconeBanco nome={grupo.banco} className="size-8 rounded-lg" />
                   ) : grupo.key === "fora_cartao" ? (
@@ -2485,15 +2542,19 @@ function DespesasPage() {
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Descrição" className="sm:col-span-2">
+            <Field label="Descrição" className="sm:col-span-2" erro={errosCampos["descricao"]}>
               <Input
                 value={form.descricao}
-                onChange={(e) => setForm({ ...form, descricao: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, descricao: e.target.value });
+                  limparErro("descricao");
+                }}
                 placeholder="Ex.: Mercado do mês"
               />
             </Field>
             {/* 15/11/2026: no celular o valor vem primeiro e maior (é o que a pessoa tem na cabeça ao lançar). */}
             <Field
+              erro={errosCampos["valor_total"]}
               label={ehFixa ? "Valor" : nParcelas > 1 && informarParcela ? "Valor da parcela" : nParcelas > 1 ? "Valor total" : "Valor"}
               className="order-first sm:order-none"
             >
@@ -2501,7 +2562,10 @@ function DespesasPage() {
                 inputMode="decimal"
                 className="h-12 text-lg font-semibold tabular-nums sm:h-10 sm:text-sm sm:font-normal"
                 value={form.valor_total}
-                onChange={(e) => setForm({ ...form, valor_total: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, valor_total: mascararMoeda(e.target.value) });
+                  limparErro("valor_total");
+                }}
                 placeholder="0,00"
               />
               {valorDigitado > 0 && (
@@ -2544,13 +2608,16 @@ function DespesasPage() {
               </Field>
             )}
 
-            <Field label="Categoria">
+            <Field label="Categoria" erro={errosCampos["categoria"]}>
               <CampoCategoria
                 tipo="despesa"
                 ariaLabel="Categoria da despesa"
                 valor={form.categoria ?? ""}
                 categorias={categorias.map((c: any) => ({ nome: String(c.nome), cor: c.cor ?? null }))}
-                onChange={(v) => setForm({ ...form, categoria: v })}
+                onChange={(v) => {
+                  setForm({ ...form, categoria: v });
+                  limparErro("categoria");
+                }}
               />
             </Field>
             <Field label="Tipo">
@@ -2564,7 +2631,7 @@ function DespesasPage() {
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Data da compra">
+            <Field label="Data da compra" erro={errosCampos["data_compra"]}>
               <Input
                 type="date"
                 value={form.data_compra}
@@ -2630,7 +2697,7 @@ function DespesasPage() {
             </Field>
             <FrasePagamento pagamento={form.pagamento} dataCompra={form.data_compra} cartoes={cartoes as any[]} />
             {!ehFixa && (
-              <Field label="Número de parcelas *">
+              <Field label="Número de parcelas *" erro={errosCampos["total_parcelas"]}>
                 <Input
                   type="number"
                   min={1}
@@ -2672,7 +2739,7 @@ function DespesasPage() {
                 </div>
               </details>
             )}
-            <Field label={ehFixa ? "Data de início" : "Data da 1ª parcela"}>
+            <Field label={ehFixa ? "Data de início" : "Data da 1ª parcela"} erro={errosCampos["data_primeira_parcela"]}>
               <Input
                 type="date"
                 value={form.data_primeira_parcela}
@@ -2757,10 +2824,13 @@ function DespesasPage() {
                 </div>
               </details>
             )}
-            <Field label="Responsável">
+            <Field label="Responsável" erro={errosCampos["responsavel"]}>
               <Select
                 value={form.responsavel}
-                onValueChange={(v) => setForm({ ...form, responsavel: v })}
+                onValueChange={(v) => {
+                  setForm({ ...form, responsavel: v });
+                  limparErro("responsavel");
+                }}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione" />

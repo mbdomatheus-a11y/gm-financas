@@ -40,6 +40,11 @@ export function ResumoPrevisaoHome({ mes: mesEscolhido, className }: { mes?: str
   );
   const n = p.numeros;
   const ritmo = useMemo(() => previsaoPeloRitmo(dados, mes, n, diaVirada), [dados, mes, n, diaVirada]);
+  // 29/11/2026: ciclo anterior como referência (mesmo dia do ciclo, fechado).
+  const pAnterior = useMemo(
+    () => calcularPrevisaoMes(dados, somarMeses(mes, -1), metaDoMes(caixinhasCiclo, somarMeses(mes, -1)), diaVirada),
+    [dados, mes, caixinhasCiclo, diaVirada],
+  );
   const fmtDia = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
   // Saldo do ciclo por dia. Caixinhas saem do que ainda está por vir (o fim fecha com o número grande).
@@ -48,6 +53,7 @@ export function ResumoPrevisaoHome({ mes: mesEscolhido, className }: { mes?: str
     const hoje = n.futuro ? 0 : n.diaHoje;
     const restantes = Math.max(1, n.diasNoCiclo - hoje);
     const comRitmo = ritmo.base !== "sem dados" && ritmo.aMais >= 0.5;
+    const anteriorPorDia = new Map(pAnterior.numeros.serie.map((a) => [a.dia, a.saldo]));
     return n.serie.map((s) => {
       const lancado = s.projetado ? s.saldo - meta : s.saldo;
       const depois = Math.max(0, s.dia - hoje);
@@ -55,11 +61,12 @@ export function ResumoPrevisaoHome({ mes: mesEscolhido, className }: { mes?: str
         dia: s.dia,
         data: fmtDia(s.iso),
         real: s.projetado ? null : s.saldo,
+        anterior: anteriorPorDia.has(s.dia) ? Math.round((anteriorPorDia.get(s.dia) ?? 0) * 100) / 100 : null,
         lancado: s.dia >= hoje ? Math.round(lancado * 100) / 100 : null,
         ritmo: comRitmo && s.dia >= hoje ? Math.round((lancado - (ritmo.aMais * depois) / restantes) * 100) / 100 : null,
       };
     });
-  }, [n, ritmo]);
+  }, [n, ritmo, pAnterior]);
 
   if (!financasProntas) return <CartaoCarregando alturaGrafico="h-44" />;
   const totalDias = serie.length || 1;
@@ -77,6 +84,7 @@ export function ResumoPrevisaoHome({ mes: mesEscolhido, className }: { mes?: str
     ),
   ).sort((x, y) => x - y);
   const temRitmo = serie.some((x) => x.ritmo != null);
+  const temAnterior = serie.some((x) => x.anterior != null && x.anterior !== 0);
   const temMeta = n.previsto.caixinhas > 0;
 
   return (
@@ -118,7 +126,7 @@ export function ResumoPrevisaoHome({ mes: mesEscolhido, className }: { mes?: str
             </p>
           </div>
           {!encerrado && <CenarioRitmo ritmo={ritmo} fim={n.fim} formatar={formatar} />}
-          <div className="h-[240px] w-full" role="img" aria-label="Saldo do ciclo dia a dia: real até hoje, com o lançado e pelo ritmo de gastos">
+          <div className="h-[240px] w-full" role="img" aria-label="Saldo do ciclo dia a dia: real até hoje, com o lançado, pelo ritmo de gastos e ciclo anterior">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={serie} margin={{ top: 18, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
@@ -166,10 +174,26 @@ export function ResumoPrevisaoHome({ mes: mesEscolhido, className }: { mes?: str
                         {ponto.ritmo != null && ponto.real == null && (
                           <p className="tabular-nums text-muted-foreground">Pelo ritmo {formatar(ponto.ritmo)}</p>
                         )}
+                        {ponto.anterior != null && (
+                          <p className="tabular-nums text-muted-foreground">Ciclo anterior {formatar(ponto.anterior)}</p>
+                        )}
                       </div>
                     );
                   }}
                 />
+                {temAnterior && (
+                  <Line
+                    type="stepAfter"
+                    dataKey="anterior"
+                    name="Ciclo anterior"
+                    stroke="var(--muted-foreground)"
+                    strokeOpacity={0.55}
+                    strokeWidth={1.5}
+                    dot={false}
+                    connectNulls={false}
+                    isAnimationActive={false}
+                  />
+                )}
                 <Line type="monotone" dataKey="real" name="Real" stroke="var(--primary)" strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false} />
                 <Line
                   type="stepAfter"
@@ -210,6 +234,11 @@ export function ResumoPrevisaoHome({ mes: mesEscolhido, className }: { mes?: str
               {temRitmo && (
                 <li className="flex items-center gap-2">
                   <span className="w-5 border-t-[3px] border-dotted border-warning" aria-hidden /> Pelo ritmo
+                </li>
+              )}
+              {temAnterior && (
+                <li className="flex items-center gap-2 text-muted-foreground">
+                  <span className="h-0.5 w-5 rounded bg-muted-foreground/60" aria-hidden /> Ciclo anterior
                 </li>
               )}
             </ul>

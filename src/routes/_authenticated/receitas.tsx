@@ -1306,15 +1306,22 @@ export function Field({
   label,
   children,
   className,
+  erro,
 }: {
   label: string;
   children: React.ReactNode;
   className?: string;
+  /** Mensagem de campo obrigatório: deixa rótulo e borda em vermelho. */
+  erro?: string | undefined;
 }) {
   return (
-    <div className={`space-y-1.5 ${className ?? ""}`}>
-      <Label className="text-xs">{label}</Label>
+    <div
+      data-erro={erro ? "true" : undefined}
+      className={`space-y-1.5 ${erro ? "[&_input]:border-destructive [&_button[role=combobox]]:border-destructive [&_.campo-categoria]:border-destructive" : ""} ${className ?? ""}`}
+    >
+      <Label className={`text-xs ${erro ? "text-destructive" : ""}`}>{label}</Label>
       {children}
+      {erro && <p className="text-xs font-medium text-destructive">{erro}</p>}
     </div>
   );
 }
