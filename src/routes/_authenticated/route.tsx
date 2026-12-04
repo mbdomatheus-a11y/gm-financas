@@ -54,8 +54,9 @@ export const Route = createFileRoute("/_authenticated")({
       throw redirect({ to: "/nova-senha" });
     }
     // 29/11/2026: login social não passa pelo cadastro; a data de nascimento é pedida uma vez (Termos, item 4.2).
-    const viaSocial = String(data.user.app_metadata?.provider ?? "email") !== "email";
-    const precisaIdade = viaSocial && !profile.data_nascimento;
+    // 04/12/2026: vale para toda conta sem data de nascimento (login social e contas antigas por e-mail),
+    // para que a idade de todos fique registrada no perfil.
+    const precisaIdade = !profile.data_nascimento;
     if (!precisaIdade && !profile.senha_temporaria) portaoLiberado = { uid: data.user.id, em: Date.now() };
     return { user: data.user, precisaIdade };
   },
