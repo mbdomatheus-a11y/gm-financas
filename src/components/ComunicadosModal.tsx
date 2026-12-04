@@ -53,7 +53,8 @@ export function ComunicadosModal({
   const { data: pendentes = [], isPending } = useQuery({
     queryKey: ["comunicados-pendentes"],
     queryFn: () => listar(),
-    refetchInterval: 60_000,
+    // 04/12/2026: a cada 10 minutos (era 1) e ao voltar para a aba.
+    refetchInterval: 10 * 60_000,
     enabled: !!user,
   });
 

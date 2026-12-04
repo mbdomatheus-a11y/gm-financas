@@ -5,6 +5,8 @@
  * 'agendado' e sai no início da janela). /api/cron/alertas (pg_cron de hora em hora + cron diário da
  * Vercel) gera os avisos de data e entrega os agendados.
  */
+// 04/12/2026: o Supabase entrega no máximo 1.000 linhas por consulta; buscarTudo pagina até o fim.
+import { buscarTudo } from "@/lib/buscar-tudo";
 import { macroDe } from "@/lib/macro-categorias";
 import { carregarPreferencias, decidirEnvio, diaBrasilia, enviarSemFiltro, minutosAgoraBrasilia } from "@/lib/push.server";
 import { DIAS_DO_PERIODO, itemCatalogo, type ConfigAlerta } from "@/lib/alertas-catalogo";
@@ -169,14 +171,14 @@ export async function gerarAvisosDeData(db: any, agora = new Date()): Promise<nu
 
   if (liberado(cfgParcela)) {
     const ant = Math.max(0, cfgParcela!.antecedencia_dias ?? 1);
-    const { data: parcelas } = await db
+    const parcelas: any[] = await buscarTudo(() => db
       .from("parcelas")
       .select("id,vencimento,grupo_id,despesa:despesas(descricao,cartao_id,direcao)")
       .eq("paga", false)
       .gte("vencimento", hoje)
       .lte("vencimento", diaBrasilia(ant))
       .not("grupo_id", "is", null)
-      .limit(5000);
+      .order("id")).catch(() => []);
     for (const p of parcelas ?? []) {
       const d = Array.isArray(p.despesa) ? p.despesa[0] : p.despesa;
       if (!d || d.cartao_id || (d.direcao && d.direcao !== "debito")) continue; // compra no cartão: avisa pela fatura
@@ -197,11 +199,11 @@ export async function gerarAvisosDeData(db: any, agora = new Date()): Promise<nu
   const querFecha = liberado(cfgFecha);
   const querVence = liberado(cfgVence);
   if (querFecha || querVence) {
-    const { data: cartoes } = await db
+    const cartoes: any[] = await buscarTudo(() => db
       .from("cartoes")
       .select("id,apelido,final,dia_fechamento,dia_vencimento,grupo_id")
       .not("grupo_id", "is", null)
-      .limit(5000);
+      .order("id")).catch(() => []);
     /** Primeiro dia (0..ant) em que o dia do mês do cartão cai. */
     const proximo = (diaCartao: number, ant: number): number | null => {
       for (let k = 0; k <= ant; k++) {
@@ -230,13 +232,13 @@ export async function gerarAvisosDeData(db: any, agora = new Date()): Promise<nu
   if (liberado(cfgGarantia)) {
     const ant = Math.max(0, cfgGarantia!.antecedencia_dias ?? 30);
     const marcos = [...new Set([3, 7, 30, ant].filter((m) => m <= ant))].sort((a, b) => a - b);
-    const { data: notas } = await db
+    const notas: any[] = await buscarTudo(() => db
       .from("notas_fiscais")
       .select("id,estabelecimento,descricao,garantia_fim,grupo_id,arquivada")
       .gte("garantia_fim", hoje)
       .lte("garantia_fim", diaBrasilia(ant))
       .not("grupo_id", "is", null)
-      .limit(5000);
+      .order("id")).catch(() => []);
     for (const n of notas ?? []) {
       if (n.arquivada) continue;
       const dias = diasEntre(hoje, String(n.garantia_fim));
@@ -274,14 +276,14 @@ async function parcelasQueTerminam(db: any, cfg: ConfigAlerta | undefined, agora
   if (cfg.frequencia === "na_hora" ? !liberado(cfg) : !momentoDoResumo(cfg, agora)) return [];
   const periodo = Math.max(1, cfg.antecedencia_dias ?? (DIAS_DO_PERIODO[cfg.frequencia] || 7));
   const hoje = diaBrasilia(0);
-  const { data } = await db
+  const data: any[] = await buscarTudo(() => db
     .from("parcelas")
     .select("id,numero,vencimento,grupo_id,despesa:despesas(descricao,total_parcelas,tipo)")
     .eq("paga", false)
     .gte("vencimento", hoje)
     .lte("vencimento", diaBrasilia(periodo - 1))
     .not("grupo_id", "is", null)
-    .limit(5000);
+    .order("id")).catch(() => []);
   const out: (Omit<NovoAviso, "user_id"> & { grupo_id: string })[] = [];
   for (const p of data ?? []) {
     const d = Array.isArray(p.despesa) ? p.despesa[0] : p.despesa;

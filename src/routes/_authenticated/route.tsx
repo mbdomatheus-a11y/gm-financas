@@ -23,10 +23,20 @@ import { ConfigurarCicloGate } from "@/components/ciclo/ConfigurarCiclo";
 import { useUltimaTela } from "@/lib/ultima-tela";
 import { useModulosGlobais, useSession, type ModuloGlobal } from "@/hooks/useAuthData";
 import { useAplicarRedefinicaoAvisos } from "@/lib/redefinir-avisos";
+import { useVersaoDados } from "@/hooks/useVersaoDados";
+
+// 04/12/2026: a checagem da conta (servidor de login + perfil) vale por 60 segundos em vez de ser refeita a
+// cada troca de tela. Só guarda o estado "tudo certo"; senha provisória e idade pendente conferem sempre.
+let portaoLiberado: { uid: string; em: number } | null = null;
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
+    if (portaoLiberado && Date.now() - portaoLiberado.em < 60_000) {
+      const { data: local } = await supabase.auth.getSession();
+      if (local.session?.user.id === portaoLiberado.uid) return { user: local.session.user, precisaIdade: false };
+    }
+    portaoLiberado = null;
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) throw redirect({ to: "/entrar", search: { next: `${location.pathname}${location.searchStr ?? ""}` } });
 
@@ -45,7 +55,9 @@ export const Route = createFileRoute("/_authenticated")({
     }
     // 29/11/2026: login social não passa pelo cadastro; a data de nascimento é pedida uma vez (Termos, item 4.2).
     const viaSocial = String(data.user.app_metadata?.provider ?? "email") !== "email";
-    return { user: data.user, precisaIdade: viaSocial && !profile.data_nascimento };
+    const precisaIdade = viaSocial && !profile.data_nascimento;
+    if (!precisaIdade && !profile.senha_temporaria) portaoLiberado = { uid: data.user.id, em: Date.now() };
+    return { user: data.user, precisaIdade };
   },
   component: Protegido,
 });
@@ -91,6 +103,7 @@ function Protegido() {
   useAplicarRedefinicaoAvisos(user?.id);
   // 31/10/2026: reabre na última tela em que a pessoa estava (igual ao app).
   useUltimaTela(user?.id);
+  useVersaoDados(pathname);
   useEffect(() => {
     const modulo = MODULO_POR_ROTA[pathname];
     if (!isLoading && modulo && !habilitado(modulo))

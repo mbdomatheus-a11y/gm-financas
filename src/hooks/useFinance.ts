@@ -3,10 +3,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { appSupabase } from "@/integrations/supabase/app-types";
 import { useProfile } from "@/hooks/useAuthData";
 import { buscarTudo } from "@/lib/buscar-tudo";
+import { CACHE_DADOS_MS } from "@/hooks/useVersaoDados";
 
 export function useReceitas() {
   return useQuery({
     queryKey: ["receitas"],
+    staleTime: CACHE_DADOS_MS,
     queryFn: async () => {
       return buscarTudo(() =>
         supabase.from("receitas").select("cartao_id,categoria,congelada,created_at,created_by,data_recebimento,descricao,frequencia,grupo_id,id,importada_em,moeda,observacoes,origem,pluggy_transaction_id,possivel_duplicidade,reajuste_indice,reajuste_inicio,reajuste_modo,reajuste_percentual,reajuste_periodicidade,reajuste_valor_fixo,recorrencia_inicio,recorrencia_meses,recorrencia_sem_prazo,recorrente,responsavel,updated_at,valor").order("data_recebimento", { ascending: false }).order("id"),
@@ -18,6 +20,7 @@ export function useReceitas() {
 export function useDespesas() {
   return useQuery({
     queryKey: ["despesas"],
+    staleTime: CACHE_DADOS_MS,
     queryFn: async () => {
       return buscarTudo(() =>
         supabase
@@ -33,6 +36,7 @@ export function useDespesas() {
 export function useParcelas() {
   return useQuery({
     queryKey: ["parcelas"],
+    staleTime: CACHE_DADOS_MS,
     queryFn: async () => {
       return buscarTudo(() =>
         supabase.from("parcelas").select("*, despesas(descricao, categoria, tipo, moeda)").order("vencimento").order("id"),
@@ -44,6 +48,7 @@ export function useParcelas() {
 export function useCartoes() {
   return useQuery({
     queryKey: ["cartoes"],
+    staleTime: CACHE_DADOS_MS,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("cartoes")
@@ -58,6 +63,7 @@ export function useCartoes() {
 export function useBancos() {
   return useQuery({
     queryKey: ["bancos"],
+    staleTime: CACHE_DADOS_MS,
     queryFn: async () => {
       const { data, error } = await supabase.from("bancos").select("*").order("nome");
       if (error) throw error;
@@ -69,6 +75,7 @@ export function useBancos() {
 export function useCategorias(tipo: "receita" | "despesa") {
   return useQuery({
     queryKey: ["categorias", tipo],
+    staleTime: CACHE_DADOS_MS,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("categorias")

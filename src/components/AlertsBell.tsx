@@ -264,7 +264,8 @@ export function AlertsBell() {
       }
       return alertas.slice(0, 50);
     },
-    refetchInterval: 60_000,
+    // 04/12/2026: a cada 5 minutos (era 1) e ao voltar para a aba.
+    refetchInterval: 5 * 60_000,
   });
   // Preferências mudaram: refaz a consulta para reagendar os lembretes do app com o filtro novo.
   const primeiraAssinatura = useRef(assinaturaPrefs);
