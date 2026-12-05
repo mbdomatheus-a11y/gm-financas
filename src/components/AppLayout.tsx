@@ -410,10 +410,10 @@ const MUNDOS: Record<MundoId, { titulo: string; home: NavTo; items: NavItem[] }>
     ],
   },
   exames: {
-    titulo: "Exames",
+    titulo: "Saúde",
     home: "/exames",
     items: [
-      { to: "/exames", label: "Exames", short: "Exames", icon: FileHeart, moduloGlobal: "exames" },
+      { to: "/exames", label: "Saúde", short: "Saúde", icon: FileHeart, moduloGlobal: "exames" },
     ],
   },
 };

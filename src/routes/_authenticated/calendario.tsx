@@ -17,6 +17,8 @@ import { toast } from "sonner";
 
 import { AppLayout } from "@/components/AppLayout";
 import { AssinaturaCalendario } from "@/components/AssinaturaCalendario";
+import { AbasCalendarioFamilia, CalendarioFamilia, type AbaAgenda } from "@/components/calendario-familia/CalendarioFamilia";
+import { useCalendarioFamiliaLiberado } from "@/hooks/useDatasFamilia";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -112,6 +114,8 @@ function CalendarioPage() {
   ]);
   const [editando, setEditando] = useState<Evento | null>(null);
   const [visao, setVisao] = useState<"mes" | "ano" | "dia">("mes");
+  const familiaLiberado = useCalendarioFamiliaLiberado();
+  const [abaAgenda, setAbaAgenda] = usePersistedState<AbaAgenda>("calendario.familia.aba", "familia");
 
   const { data: despesas = [] } = useDespesas();
   const { data: faturasMes = [] } = useFaturasMes();
@@ -238,11 +242,28 @@ function CalendarioPage() {
     setSincronizando(true);
   }
 
+  // 05/12/2026: Calendário da família (módulo calendario_familia). Quem não tem o módulo não passa por aqui
+  // e vê a Agenda financeira exatamente como antes.
+  if (familiaLiberado && abaAgenda === "familia") {
+    return (
+      <AppLayout title="Agenda" description="Datas da família, contas a vencer, pet e veículo em um só lugar">
+        <AbasCalendarioFamilia aba={abaAgenda} onAba={setAbaAgenda} />
+        <CalendarioFamilia
+          mes={mes}
+          onMes={irParaMes}
+          contasDoMes={(m) => gerarEventos(m).filter((e) => e.tipo === "fatura")}
+          contasVersao={eventosAno}
+        />
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout
       title="Agenda"
       description="Faturas, notas fiscais, garantias e lista de compras em um só lugar"
     >
+      {familiaLiberado && <AbasCalendarioFamilia aba={abaAgenda} onAba={setAbaAgenda} />}
       <div className="mb-4 inline-flex rounded-full bg-muted p-1" role="group" aria-label="Tipo de visão">
         {(["mes", "dia", "ano"] as const).map((v) => (
           <button

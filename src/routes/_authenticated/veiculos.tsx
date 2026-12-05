@@ -1,18 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  Car,
-  ChevronDown,
-  FileText,
-  Loader2,
-  Paperclip,
-  Pencil,
-  Plus,
-  Trash2,
-  Wrench,
-} from "lucide-react";
+import { AlertTriangle, Bike, Car, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -43,14 +32,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { appSupabase } from "@/integrations/supabase/app-types";
 import { useSession, usePermissoes } from "@/hooks/useAuthData";
 import { useVeiculos } from "@/hooks/useFinance";
-import { cn } from "@/lib/utils";
-import { formatBRL, formatDate, toISODate } from "@/lib/format";
+import { toISODate } from "@/lib/format";
 import { alertasDoVeiculo, type AlertaVeiculo } from "@/lib/veiculo-alertas";
-import {
-  labelTipoEvento,
-  TIPOS_EVENTO_VEICULO,
-  type TipoEventoVeiculo,
-} from "@/lib/veiculo-eventos";
+import { TIPOS_EVENTO_VEICULO, type TipoEventoVeiculo } from "@/lib/veiculo-eventos";
+import { COMBUSTIVEIS, TIPOS_VEICULO, labelCombustivel } from "@/lib/veiculo-regras";
+import { mensagemErroVeiculo, registrarEventoVeiculo } from "@/lib/veiculo-dados";
+import { PainelVeiculo } from "@/components/veiculos/PainelVeiculo";
 
 export const Route = createFileRoute("/_authenticated/veiculos")({
   head: () => ({
@@ -59,12 +46,12 @@ export const Route = createFileRoute("/_authenticated/veiculos")({
       {
         name: "description",
         content:
-          "Cadastro de veículos com alertas de troca de óleo, IPVA e seguro, e anexo de orçamentos.",
+          "Veículos da casa: plano de manutenção, abastecimento, orçamentos, vencimentos e custo por km.",
       },
       { property: "og:title", content: "Meu veículo | Control ALL" },
       {
         property: "og:description",
-        content: "Controle de veículos: documentos, KM, IPVA, seguro e revisões.",
+        content: "Controle de veículos: manutenção, abastecimento, IPVA, licenciamento, seguro e custos.",
       },
     ],
   }),
@@ -85,6 +72,10 @@ const schema = z.object({
   data_proxima_troca_oleo: z.string().nullable(),
   data_vencimento_ipva: z.string().nullable(),
   data_vencimento_seguro: z.string().nullable(),
+  data_vencimento_licenciamento: z.string().nullable(),
+  tipo: z.enum(["carro", "moto"]),
+  cor: z.string().max(30).nullable(),
+  combustivel: z.string().max(20).nullable(),
   motorista_principal: z.string().max(80).nullable(),
   observacoes: z.string().max(500).nullable(),
 });
@@ -103,9 +94,17 @@ const emptyForm = {
   data_proxima_troca_oleo: "",
   data_vencimento_ipva: "",
   data_vencimento_seguro: "",
+  data_vencimento_licenciamento: "",
+  tipo: "carro",
+  cor: "",
+  combustivel: "",
   motorista_principal: "",
   observacoes: "",
 };
+
+function faltaColunaNova(erro: any): boolean {
+  return ["42703", "PGRST204"].includes(String(erro?.code ?? ""));
+}
 
 function urgenciaCor(a: AlertaVeiculo) {
   return a.urgencia === "critica" ? "text-destructive" : "text-warning-foreground dark:text-warning";
@@ -120,7 +119,13 @@ const eventoSchema = z.object({
   // Bloco 7 (plano-mega-2026-09-14.md): mostrar (ou não) este evento também
   // no painel principal de despesas.
   aparecer_em_despesas: z.boolean(),
+  // Só para multa.
+  pontos: z.number().int().min(0).max(40).nullable(),
+  data_prazo: z.string().nullable(),
 });
+
+// Abastecimento tem formulário próprio (aba Abastecimento), com litros e tanque cheio.
+const TIPOS_EVENTO_FORM = TIPOS_EVENTO_VEICULO.filter((t) => t.value !== "abastecimento");
 
 const eventoFormVazio = {
   tipo: "troca_oleo" as TipoEventoVeiculo,
@@ -129,6 +134,8 @@ const eventoFormVazio = {
   custo: "",
   descricao: "",
   aparecer_em_despesas: false,
+  pontos: "",
+  data_prazo: "",
 };
 
 function VeiculosPage() {
@@ -145,11 +152,6 @@ function VeiculosPage() {
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<any>(emptyForm);
-  const [enviandoDoc, setEnviandoDoc] = useState<string | null>(null);
-  const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
-
-  const [historicoAberto, setHistoricoAberto] = useState<Record<string, boolean>>({});
-  const [filtroTipoEvento, setFiltroTipoEvento] = useState<Record<string, string>>({});
   const [eventoVeiculoId, setEventoVeiculoId] = useState<string | null>(null);
   const [eventoForm, setEventoForm] = useState<any>(eventoFormVazio);
 
@@ -176,6 +178,10 @@ function VeiculosPage() {
       data_proxima_troca_oleo: v.data_proxima_troca_oleo ?? "",
       data_vencimento_ipva: v.data_vencimento_ipva ?? "",
       data_vencimento_seguro: v.data_vencimento_seguro ?? "",
+      data_vencimento_licenciamento: v.data_vencimento_licenciamento ?? "",
+      tipo: v.tipo === "moto" ? "moto" : "carro",
+      cor: v.cor ?? "",
+      combustivel: v.combustivel ?? "",
       motorista_principal: v.motorista_principal ?? "",
       observacoes: v.observacoes ?? "",
     });
@@ -199,17 +205,27 @@ function VeiculosPage() {
         data_proxima_troca_oleo: form.data_proxima_troca_oleo || null,
         data_vencimento_ipva: form.data_vencimento_ipva || null,
         data_vencimento_seguro: form.data_vencimento_seguro || null,
+        data_vencimento_licenciamento: form.data_vencimento_licenciamento || null,
+        tipo: form.tipo === "moto" ? "moto" : "carro",
+        cor: form.cor?.trim() || null,
+        combustivel: form.combustivel || null,
         motorista_principal: form.motorista_principal || null,
         observacoes: form.observacoes || null,
       });
-      if (editId) {
-        const { error } = await appSupabase.from("veiculos").update(parsed).eq("id", editId);
-        if (error) throw error;
-        return;
+      // As colunas novas (tipo, cor, combustível, licenciamento) ainda não estão no cliente tipado.
+      // Se o SQL novo ainda não rodou, salva sem elas para o cadastro antigo continuar funcionando.
+      const { tipo, cor, combustivel, data_vencimento_licenciamento, ...antigos } = parsed;
+      const gravar = async (dados: Record<string, unknown>) => {
+        if (editId) return (appSupabase as any).from("veiculos").update(dados).eq("id", editId);
+        return (appSupabase as any).from("veiculos").insert({ ...dados, created_by: user?.id ?? null });
+      };
+      let { error } = await gravar(parsed);
+      if (error && faltaColunaNova(error)) {
+        ({ error } = await gravar(antigos));
+        if (!error && (tipo === "moto" || cor || combustivel || data_vencimento_licenciamento)) {
+          toast.message("Tipo, cor, combustível e licenciamento ainda não foram ligados no banco.");
+        }
       }
-      const { error } = await appSupabase
-        .from("veiculos")
-        .insert({ ...parsed, created_by: user?.id ?? null });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -255,60 +271,11 @@ function VeiculosPage() {
         custo: eventoForm.custo !== "" ? Number(String(eventoForm.custo).replace(",", ".")) : null,
         descricao: eventoForm.descricao || null,
         aparecer_em_despesas: eventoForm.aparecer_em_despesas,
+        pontos:
+          eventoForm.tipo === "multa" && eventoForm.pontos !== "" ? Number(eventoForm.pontos) : null,
+        data_prazo: eventoForm.tipo === "multa" ? eventoForm.data_prazo || null : null,
       });
-      const { data: evento, error } = await appSupabase
-        .from("veiculo_eventos")
-        .insert({
-          veiculo_id: eventoVeiculoId,
-          ...parsed,
-          criado_por: user?.id ?? null,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-
-      // Bloco 7: espelha este evento como uma despesa comum (categoria
-      // "Veículo"), só quando o usuário marcou a caixinha e há um custo —
-      // `despesa_id` volta pro evento pra manter os dois sincronizados.
-      if (parsed.aparecer_em_despesas && parsed.custo != null && parsed.custo > 0) {
-        const descricaoDespesa = `${labelTipoEvento(parsed.tipo)}${
-          parsed.descricao ? ` — ${parsed.descricao}` : ""
-        }`;
-        const { data: despesa, error: despesaErr } = await supabase
-          .from("despesas")
-          .insert({
-            categoria: "Veículo",
-            descricao: descricaoDespesa,
-            data_compra: parsed.data,
-            data_primeira_parcela: parsed.data,
-            valor_total: parsed.custo,
-            total_parcelas: 1,
-            moeda: "BRL",
-            direcao: "debito",
-            tipo: "variavel",
-            origem: "manual",
-            created_by: user?.id ?? null,
-          })
-          .select("id")
-          .single();
-        if (despesaErr) throw despesaErr;
-        const { error: parcelaErr } = await supabase.from("parcelas").insert({
-          despesa_id: despesa.id,
-          numero: 1,
-          total: 1,
-          valor: parsed.custo,
-          moeda: "BRL",
-          vencimento: parsed.data,
-          paga: true,
-          data_pagamento: parsed.data,
-        });
-        if (parcelaErr) throw parcelaErr;
-        const { error: linkErr } = await appSupabase
-          .from("veiculo_eventos")
-          .update({ despesa_id: despesa.id })
-          .eq("id", evento.id);
-        if (linkErr) throw linkErr;
-      }
+      await registrarEventoVeiculo(eventoVeiculoId, parsed, user?.id ?? null);
     },
     onSuccess: () => {
       toast.success("Evento registrado");
@@ -317,7 +284,7 @@ function VeiculosPage() {
       qc.invalidateQueries({ queryKey: ["veiculos"] });
       qc.invalidateQueries({ queryKey: ["despesas"] });
     },
-    onError: (e: any) => toast.error(e?.errors?.[0]?.message ?? e.message ?? "Erro ao salvar"),
+    onError: (e: any) => toast.error(mensagemErroVeiculo(e, "Erro ao salvar")),
   });
 
   const excluirEvento = useMutation({
@@ -341,39 +308,6 @@ function VeiculosPage() {
     },
   });
 
-  async function enviarDocumento(veiculoId: string, eventoId: string, file: File) {
-    setEnviandoDoc(eventoId);
-    try {
-      if (
-        file.size > 10 * 1024 * 1024 ||
-        !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(file.type)
-      ) {
-        throw new Error("Envie PDF ou imagem de até 10 MB.");
-      }
-      const path = `veiculos/${veiculoId}/eventos/${eventoId}/${crypto.randomUUID()}-${file.name.replace(/[\\/\r\n]/g, "_")}`;
-      const up = await supabase.storage.from("anexos").upload(path, file, { upsert: false });
-      if (up.error) throw up.error;
-      const { error } = await appSupabase.from("veiculo_documentos").insert({
-        veiculo_id: veiculoId,
-        evento_id: eventoId,
-        nome: file.name,
-        storage_path: path,
-        tipo: "orcamento",
-        criado_por: user?.id ?? null,
-      });
-      if (error) {
-        await supabase.storage.from("anexos").remove([path]);
-        throw error;
-      }
-      toast.success("Orçamento anexado");
-      qc.invalidateQueries({ queryKey: ["veiculos"] });
-    } catch (e: any) {
-      toast.error(e?.message ?? "Não foi possível anexar o arquivo");
-    } finally {
-      setEnviandoDoc(null);
-    }
-  }
-
   async function abrirDocumento(storagePath: string) {
     const { data, error } = await supabase.storage
       .from("anexos")
@@ -388,7 +322,7 @@ function VeiculosPage() {
   return (
     <AppLayout
       title="Veículo"
-      description="Documentos, quilometragem e alertas de IPVA, seguro e revisão."
+      description="Manutenção, abastecimento, orçamentos, vencimentos e custos de cada veículo."
       actions={
         <div className="flex items-center gap-1">
           <CompartilharVeiculos />
@@ -424,12 +358,18 @@ function VeiculosPage() {
               <CardContent className="space-y-4 p-6">
                 <div className="flex items-start gap-4">
                   <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10">
-                    <Car className="size-5 text-primary" />
+                    {v.tipo === "moto" ? (
+                      <Bike className="size-5 text-primary" />
+                    ) : (
+                      <Car className="size-5 text-primary" />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-base font-semibold">{v.nome}</p>
                     <p className="truncate text-xs text-muted-foreground">
                       {[v.marca, v.modelo, v.ano].filter(Boolean).join(" ")}
+                      {v.cor ? ` · ${v.cor}` : ""}
+                      {v.combustivel ? ` · ${labelCombustivel(v.combustivel)}` : ""}
                       {v.placa ? ` · placa ${v.placa}` : ""}
                       {v.motorista_principal ? ` · ${v.motorista_principal}` : ""}
                     </p>
@@ -474,14 +414,8 @@ function VeiculosPage() {
                 )}
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {v.data_vencimento_ipva && (
-                    <Badge variant="secondary" className="tabular-nums">IPVA {formatDate(v.data_vencimento_ipva)}</Badge>
-                  )}
-                  {v.data_vencimento_seguro && (
-                    <Badge variant="secondary" className="tabular-nums">Seguro {formatDate(v.data_vencimento_seguro)}</Badge>
-                  )}
                   {documentos
-                    .filter((d) => !d.evento_id)
+                    .filter((d) => !d.evento_id && !d.orcamento_id)
                     .map((d) => (
                       <Badge
                         key={d.id}
@@ -503,165 +437,23 @@ function VeiculosPage() {
                     ))}
                 </div>
 
-                {(() => {
-                  const eventos = ((v.veiculo_eventos ?? []) as any[]).sort((a, b) =>
-                    a.data < b.data ? 1 : -1,
-                  );
-                  const filtro = filtroTipoEvento[v.id] ?? "todos";
-                  const eventosFiltrados =
-                    filtro === "todos" ? eventos : eventos.filter((e) => e.tipo === filtro);
-                  const aberto = !!historicoAberto[v.id];
-                  return (
-                    <div className="border-t pt-4">
-                      <button
-                        type="button"
-                        onClick={() => setHistoricoAberto((s) => ({ ...s, [v.id]: !aberto }))}
-                        className="flex w-full items-center gap-2 text-left text-sm font-medium text-muted-foreground tabular-nums hover:text-foreground"
-                      >
-                        <Wrench className="size-3.5" />
-                        Histórico de manutenção ({eventos.length})
-                        <ChevronDown
-                          className={cn(
-                            "ml-auto size-3.5 transition-transform",
-                            aberto && "rotate-180",
-                          )}
-                        />
-                      </button>
-                      {aberto && (
-                        <div className="mt-3 space-y-3">
-                          <div className="flex flex-wrap items-center gap-3">
-                            <Select
-                              value={filtro}
-                              onValueChange={(val) =>
-                                setFiltroTipoEvento((s) => ({ ...s, [v.id]: val }))
-                              }
-                            >
-                              <SelectTrigger className="h-8 w-auto text-xs">
-                                <SelectValue placeholder="Filtrar por tipo" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="todos">Todos os tipos</SelectItem>
-                                {TIPOS_EVENTO_VEICULO.map((t) => (
-                                  <SelectItem key={t.value} value={t.value}>
-                                    {t.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            {can("veiculos", "editar") && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 text-xs"
-                                onClick={() => {
-                                  setEventoVeiculoId(v.id);
-                                  setEventoForm(eventoFormVazio);
-                                }}
-                              >
-                                <Plus className="size-3.5" /> Novo evento
-                              </Button>
-                            )}
-                          </div>
-                          {eventosFiltrados.length === 0 ? (
-                            <p className="rounded-2xl border border-dashed p-4 text-center text-xs text-muted-foreground">
-                              Nenhum evento{filtro !== "todos" ? " desse tipo" : ""} registrado.
-                            </p>
-                          ) : (
-                            <div className="space-y-2">
-                              {eventosFiltrados.map((e: any) => (
-                                <div
-                                  key={e.id}
-                                  className="flex items-start gap-2 rounded-xl border px-3 py-2 text-xs"
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <p className="font-medium">
-                                      {labelTipoEvento(e.tipo)}{" "}
-                                      <span className="font-normal text-muted-foreground tabular-nums">
-                                        · {formatDate(e.data)}
-                                        {e.km != null
-                                          ? ` · ${Number(e.km).toLocaleString("pt-BR")} km`
-                                          : ""}
-                                        {e.custo != null ? ` · ${formatBRL(Number(e.custo))}` : ""}
-                                      </span>
-                                    </p>
-                                    {e.descricao && (
-                                      <p className="text-muted-foreground">{e.descricao}</p>
-                                    )}
-                                    <div className="mt-1 flex flex-wrap items-center gap-1">
-                                      {documentos
-                                        .filter((doc) => doc.evento_id === e.id)
-                                        .map((doc) => (
-                                          <Badge
-                                            key={doc.id}
-                                            variant="outline"
-                                            className="cursor-pointer gap-1"
-                                            onClick={() => abrirDocumento(doc.storage_path)}
-                                          >
-                                            <FileText className="size-3" /> {doc.nome}
-                                            {can("veiculos", "excluir") && (
-                                              <Trash2
-                                                className="size-3"
-                                                onClick={(click) => {
-                                                  click.stopPropagation();
-                                                  excluirDocumento.mutate(doc);
-                                                }}
-                                              />
-                                            )}
-                                          </Badge>
-                                        ))}
-                                      {can("veiculos", "editar") && (
-                                        <>
-                                          <input
-                                            ref={(el) => {
-                                              fileInputs.current[e.id] = el;
-                                            }}
-                                            type="file"
-                                            accept=".pdf,image/jpeg,image/png,image/webp"
-                                            className="hidden"
-                                            onChange={(change) => {
-                                              const file = change.target.files?.[0];
-                                              if (file) void enviarDocumento(v.id, e.id, file);
-                                              change.target.value = "";
-                                            }}
-                                          />
-                                          <Button
-                                            size="sm"
-                                            variant="ghost"
-                                            className="h-6 px-2 text-xs"
-                                            disabled={enviandoDoc === e.id}
-                                            onClick={() => fileInputs.current[e.id]?.click()}
-                                          >
-                                            {enviandoDoc === e.id ? (
-                                              <Loader2 className="size-3 animate-spin" />
-                                            ) : (
-                                              <Paperclip className="size-3" />
-                                            )}{" "}
-                                            Anexar orçamento
-                                          </Button>
-                                        </>
-                                      )}
-                                    </div>
-                                  </div>
-                                  {can("veiculos", "excluir") && (
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
-                                      onClick={() => excluirEvento.mutate(e.id)}
-                                      aria-label="Excluir evento"
-                                    >
-                                      <Trash2 className="size-3.5" />
-                                    </Button>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
+                <PainelVeiculo
+                  veiculo={v}
+                  podeEditar={can("veiculos", "editar")}
+                  podeExcluir={can("veiculos", "excluir")}
+                  userId={user?.id ?? null}
+                  onNovoEvento={(tipo) => {
+                    setEventoVeiculoId(v.id);
+                    setEventoForm({
+                      ...eventoFormVazio,
+                      tipo: tipo ?? eventoFormVazio.tipo,
+                      km: v.km_atual != null ? String(v.km_atual) : "",
+                    });
+                  }}
+                  onExcluirEvento={(id) => excluirEvento.mutate(id)}
+                  onAbrirDocumento={abrirDocumento}
+                  onExcluirDocumento={(doc) => excluirDocumento.mutate(doc)}
+                />
               </CardContent>
             </Card>
           );
@@ -690,6 +482,38 @@ function VeiculosPage() {
                 placeholder="Ex.: Carro do Guilherme"
               />
             </Field>
+            <Field label="Tipo">
+              <Select value={form.tipo} onValueChange={(v) => setForm({ ...form, tipo: v })}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIPOS_VEICULO.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Combustível">
+              <Select
+                value={form.combustivel || "nao_informado"}
+                onValueChange={(v) => setForm({ ...form, combustivel: v === "nao_informado" ? "" : v })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="nao_informado">Não informado</SelectItem>
+                  {COMBUSTIVEIS.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      {c.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
             <Field label="Marca">
               <Input
                 value={form.marca}
@@ -707,6 +531,13 @@ function VeiculosPage() {
                 inputMode="numeric"
                 value={form.ano}
                 onChange={(e) => setForm({ ...form, ano: e.target.value })}
+              />
+            </Field>
+            <Field label="Cor">
+              <Input
+                value={form.cor}
+                maxLength={30}
+                onChange={(e) => setForm({ ...form, cor: e.target.value })}
               />
             </Field>
             <Field label="Placa">
@@ -768,6 +599,13 @@ function VeiculosPage() {
                 onChange={(e) => setForm({ ...form, data_vencimento_ipva: e.target.value })}
               />
             </Field>
+            <Field label="Vencimento do licenciamento">
+              <Input
+                type="date"
+                value={form.data_vencimento_licenciamento}
+                onChange={(e) => setForm({ ...form, data_vencimento_licenciamento: e.target.value })}
+              />
+            </Field>
             <Field label="Vencimento do seguro">
               <Input
                 type="date"
@@ -802,7 +640,7 @@ function VeiculosPage() {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Novo evento de manutenção</DialogTitle>
+            <DialogTitle>Novo evento do veículo</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Tipo" className="sm:col-span-2">
@@ -814,7 +652,7 @@ function VeiculosPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {TIPOS_EVENTO_VEICULO.map((t) => (
+                  {TIPOS_EVENTO_FORM.map((t) => (
                     <SelectItem key={t.value} value={t.value}>
                       {t.label}
                     </SelectItem>
@@ -844,6 +682,24 @@ function VeiculosPage() {
                 onChange={(e) => setEventoForm({ ...eventoForm, custo: e.target.value })}
               />
             </Field>
+            {eventoForm.tipo === "multa" && (
+              <>
+                <Field label="Pontos na carteira (opcional)">
+                  <Input
+                    inputMode="numeric"
+                    value={eventoForm.pontos}
+                    onChange={(e) => setEventoForm({ ...eventoForm, pontos: e.target.value })}
+                  />
+                </Field>
+                <Field label="Prazo para pagar ou recorrer">
+                  <Input
+                    type="date"
+                    value={eventoForm.data_prazo}
+                    onChange={(e) => setEventoForm({ ...eventoForm, data_prazo: e.target.value })}
+                  />
+                </Field>
+              </>
+            )}
             <Field label="Descrição (opcional)" className="sm:col-span-2">
               <Textarea
                 rows={2}

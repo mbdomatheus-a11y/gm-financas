@@ -1,6 +1,7 @@
 import {
   type LucideIcon,
   Calculator,
+  CalendarDays,
   Car,
   FileHeart,
   FolderOpen,
@@ -44,8 +45,8 @@ export const MODULOS_INFO = {
   },
   exames: {
     to: "/exames",
-    titulo: "Exames",
-    descricao: "Histórico privado de saúde.",
+    titulo: "Saúde",
+    descricao: "Exames, consultas e ficha de saúde, privados por padrão.",
     icon: FileHeart,
   },
   onde_esta: {
@@ -79,6 +80,19 @@ export const MODULOS_INFO = {
     titulo: "Open Finance",
     descricao: "Conecte seus bancos e importe transações automaticamente. Em breve.",
     icon: Landmark,
+  },
+  // 05/12/2026 (Control Tudo): módulos novos, desligados para todos até a liberação.
+  calendario_familia: {
+    to: "/calendario",
+    titulo: "Calendário da família",
+    descricao: "Aniversários, datas da casa e lembretes para todos.",
+    icon: CalendarDays,
+  },
+  vaquinha: {
+    to: "/vaquinha",
+    titulo: "Vaquinha",
+    descricao: "Divida gastos com amigos e veja quanto cada um paga.",
+    icon: HeartHandshake,
   },
 } as const satisfies Record<
   ModuloGlobal,

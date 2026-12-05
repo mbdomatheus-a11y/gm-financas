@@ -81,6 +81,7 @@ const MODULO_POR_ROTA: Record<string, ModuloGlobal> = {
   "/veiculos": "veiculo",
   "/exames": "exames",
   "/links": "links",
+  "/vaquinha": "vaquinha",
 };
 function Protegido() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });

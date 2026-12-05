@@ -61,6 +61,7 @@ import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authentic
 import { Route as AuthenticatedSuporteRouteImport } from './routes/_authenticated/suporte'
 import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
+import { Route as AuthenticatedVaquinhaRouteImport } from './routes/_authenticated/vaquinha'
 import { Route as AuthenticatedVeiculosRouteImport } from './routes/_authenticated/veiculos'
 import { Route as ApiAtalhoRouteImport } from './routes/api/atalho'
 import { Route as ApiBioIrRouteImport } from './routes/api/bio-ir'
@@ -76,6 +77,7 @@ import { Route as ComecarAssuntoRouteImport } from './routes/comecar/$assunto'
 import { Route as LinksTemporariosIndexRouteImport } from './routes/links-temporarios/index'
 import { Route as LinksTemporariosIdRouteImport } from './routes/links-temporarios/$id'
 import { Route as NotaTokenRouteImport } from './routes/nota/$token'
+import { Route as VaquinhaTokenRouteImport } from './routes/vaquinha.$token'
 import { Route as AuthenticatedLinksIndexRouteImport } from './routes/_authenticated/links/index'
 import { Route as AuthenticatedLinksIdRouteImport } from './routes/_authenticated/links/$id'
 import { Route as ApiCronAlertasRouteImport } from './routes/api/cron/alertas'
@@ -357,6 +359,11 @@ const AuthenticatedUsuariosRoute = AuthenticatedUsuariosRouteImport.update({
   path: '/usuarios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedVaquinhaRoute = AuthenticatedVaquinhaRouteImport.update({
+  id: '/vaquinha',
+  path: '/vaquinha',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedVeiculosRoute = AuthenticatedVeiculosRouteImport.update({
   id: '/veiculos',
   path: '/veiculos',
@@ -434,6 +441,11 @@ const LinksTemporariosIdRoute = LinksTemporariosIdRouteImport.update({
 const NotaTokenRoute = NotaTokenRouteImport.update({
   id: '/nota/$token',
   path: '/nota/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VaquinhaTokenRoute = VaquinhaTokenRouteImport.update({
+  id: '/vaquinha/$token',
+  path: '/vaquinha/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedLinksIndexRoute = AuthenticatedLinksIndexRouteImport.update({
@@ -545,6 +557,7 @@ export interface FileRoutesByFullPath {
   '/suporte': typeof AuthenticatedSuporteRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
+  '/vaquinha': typeof AuthenticatedVaquinhaRoute
   '/veiculos': typeof AuthenticatedVeiculosRoute
   '/api/atalho': typeof ApiAtalhoRoute
   '/api/bio-ir': typeof ApiBioIrRoute
@@ -557,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/comecar/$assunto': typeof ComecarAssuntoRoute
   '/links-temporarios/$id': typeof LinksTemporariosIdRoute
   '/nota/$token': typeof NotaTokenRoute
+  '/vaquinha/$token': typeof VaquinhaTokenRoute
   '/bio/': typeof BioIndexRoute
   '/calculadoras/': typeof CalculadorasIndexRoute
   '/links-temporarios/': typeof LinksTemporariosIndexRoute
@@ -624,6 +638,7 @@ export interface FileRoutesByTo {
   '/suporte': typeof AuthenticatedSuporteRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
+  '/vaquinha': typeof AuthenticatedVaquinhaRoute
   '/veiculos': typeof AuthenticatedVeiculosRoute
   '/api/atalho': typeof ApiAtalhoRoute
   '/api/bio-ir': typeof ApiBioIrRoute
@@ -636,6 +651,7 @@ export interface FileRoutesByTo {
   '/comecar/$assunto': typeof ComecarAssuntoRoute
   '/links-temporarios/$id': typeof LinksTemporariosIdRoute
   '/nota/$token': typeof NotaTokenRoute
+  '/vaquinha/$token': typeof VaquinhaTokenRoute
   '/bio': typeof BioIndexRoute
   '/calculadoras': typeof CalculadorasIndexRoute
   '/links-temporarios': typeof LinksTemporariosIndexRoute
@@ -705,6 +721,7 @@ export interface FileRoutesById {
   '/_authenticated/suporte': typeof AuthenticatedSuporteRoute
   '/_authenticated/tags': typeof AuthenticatedTagsRoute
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
+  '/_authenticated/vaquinha': typeof AuthenticatedVaquinhaRoute
   '/_authenticated/veiculos': typeof AuthenticatedVeiculosRoute
   '/api/atalho': typeof ApiAtalhoRoute
   '/api/bio-ir': typeof ApiBioIrRoute
@@ -717,6 +734,7 @@ export interface FileRoutesById {
   '/comecar/$assunto': typeof ComecarAssuntoRoute
   '/links-temporarios/$id': typeof LinksTemporariosIdRoute
   '/nota/$token': typeof NotaTokenRoute
+  '/vaquinha/$token': typeof VaquinhaTokenRoute
   '/bio/': typeof BioIndexRoute
   '/calculadoras/': typeof CalculadorasIndexRoute
   '/links-temporarios/': typeof LinksTemporariosIndexRoute
@@ -786,6 +804,7 @@ export interface FileRouteTypes {
     | '/suporte'
     | '/tags'
     | '/usuarios'
+    | '/vaquinha'
     | '/veiculos'
     | '/api/atalho'
     | '/api/bio-ir'
@@ -798,6 +817,7 @@ export interface FileRouteTypes {
     | '/comecar/$assunto'
     | '/links-temporarios/$id'
     | '/nota/$token'
+    | '/vaquinha/$token'
     | '/bio/'
     | '/calculadoras/'
     | '/links-temporarios/'
@@ -865,6 +885,7 @@ export interface FileRouteTypes {
     | '/suporte'
     | '/tags'
     | '/usuarios'
+    | '/vaquinha'
     | '/veiculos'
     | '/api/atalho'
     | '/api/bio-ir'
@@ -877,6 +898,7 @@ export interface FileRouteTypes {
     | '/comecar/$assunto'
     | '/links-temporarios/$id'
     | '/nota/$token'
+    | '/vaquinha/$token'
     | '/bio'
     | '/calculadoras'
     | '/links-temporarios'
@@ -945,6 +967,7 @@ export interface FileRouteTypes {
     | '/_authenticated/suporte'
     | '/_authenticated/tags'
     | '/_authenticated/usuarios'
+    | '/_authenticated/vaquinha'
     | '/_authenticated/veiculos'
     | '/api/atalho'
     | '/api/bio-ir'
@@ -957,6 +980,7 @@ export interface FileRouteTypes {
     | '/comecar/$assunto'
     | '/links-temporarios/$id'
     | '/nota/$token'
+    | '/vaquinha/$token'
     | '/bio/'
     | '/calculadoras/'
     | '/links-temporarios/'
@@ -996,6 +1020,7 @@ export interface RootRouteChildren {
   ComecarAssuntoRoute: typeof ComecarAssuntoRoute
   LinksTemporariosIdRoute: typeof LinksTemporariosIdRoute
   NotaTokenRoute: typeof NotaTokenRoute
+  VaquinhaTokenRoute: typeof VaquinhaTokenRoute
   BioIndexRoute: typeof BioIndexRoute
   CalculadorasIndexRoute: typeof CalculadorasIndexRoute
   LinksTemporariosIndexRoute: typeof LinksTemporariosIndexRoute
@@ -1376,6 +1401,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsuariosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/vaquinha': {
+      id: '/_authenticated/vaquinha'
+      path: '/vaquinha'
+      fullPath: '/vaquinha'
+      preLoaderRoute: typeof AuthenticatedVaquinhaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/veiculos': {
       id: '/_authenticated/veiculos'
       path: '/veiculos'
@@ -1479,6 +1511,13 @@ declare module '@tanstack/react-router' {
       path: '/nota/$token'
       fullPath: '/nota/$token'
       preLoaderRoute: typeof NotaTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vaquinha/$token': {
+      id: '/vaquinha/$token'
+      path: '/vaquinha/$token'
+      fullPath: '/vaquinha/$token'
+      preLoaderRoute: typeof VaquinhaTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/links/': {
@@ -1603,6 +1642,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSuporteRoute: typeof AuthenticatedSuporteRoute
   AuthenticatedTagsRoute: typeof AuthenticatedTagsRoute
   AuthenticatedUsuariosRoute: typeof AuthenticatedUsuariosRoute
+  AuthenticatedVaquinhaRoute: typeof AuthenticatedVaquinhaRoute
   AuthenticatedVeiculosRoute: typeof AuthenticatedVeiculosRoute
   AuthenticatedLinksIdRoute: typeof AuthenticatedLinksIdRoute
   AuthenticatedLinksIndexRoute: typeof AuthenticatedLinksIndexRoute
@@ -1650,6 +1690,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSuporteRoute: AuthenticatedSuporteRoute,
   AuthenticatedTagsRoute: AuthenticatedTagsRoute,
   AuthenticatedUsuariosRoute: AuthenticatedUsuariosRoute,
+  AuthenticatedVaquinhaRoute: AuthenticatedVaquinhaRoute,
   AuthenticatedVeiculosRoute: AuthenticatedVeiculosRoute,
   AuthenticatedLinksIdRoute: AuthenticatedLinksIdRoute,
   AuthenticatedLinksIndexRoute: AuthenticatedLinksIndexRoute,
@@ -1682,6 +1723,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComecarAssuntoRoute: ComecarAssuntoRoute,
   LinksTemporariosIdRoute: LinksTemporariosIdRoute,
   NotaTokenRoute: NotaTokenRoute,
+  VaquinhaTokenRoute: VaquinhaTokenRoute,
   BioIndexRoute: BioIndexRoute,
   CalculadorasIndexRoute: CalculadorasIndexRoute,
   LinksTemporariosIndexRoute: LinksTemporariosIndexRoute,

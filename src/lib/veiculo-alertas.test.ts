@@ -68,4 +68,11 @@ describe("alertasDoVeiculo", () => {
     expect(alertas).toHaveLength(2);
     expect(alertas.map((a) => a.tipo).sort()).toEqual(["ipva", "seguro"]);
   });
+
+  test("licenciamento vencendo em 20 dias gera alerta de atenção", () => {
+    const alertas = alertasDoVeiculo({ ...base, data_vencimento_licenciamento: emDias(20) });
+    expect(alertas).toHaveLength(1);
+    expect(alertas[0]!.tipo).toBe("licenciamento");
+    expect(alertas[0]!.urgencia).toBe("atencao");
+  });
 });

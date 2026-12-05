@@ -1,26 +1,323 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { FileHeart, FileUp, Plus, Save } from "lucide-react";
+import { useMemo, useState } from "react";
+import { BellRing, Info, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "@/components/AppLayout";
-import { Button } from "@/components/ui/button";
 import { CompartilharExames } from "@/components/CompartilharModulos";
-import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
-import { medicoesDoTexto, textoDeExame, type MedicaoRascunho } from "@/lib/exames-importacao";
+import { PessoasCasaBotao } from "@/components/pessoas/PessoasCasa";
+import { EvolucaoIndicadores } from "@/components/saude/EvolucaoIndicadores";
+import { ExameNovo } from "@/components/saude/ExameNovo";
+import { FichaSaude } from "@/components/saude/FichaSaude";
+import { GastosSaude } from "@/components/saude/GastosSaude";
+import { LinhaDoTempoSaude } from "@/components/saude/LinhaDoTempoSaude";
+import { RegistroSaudeDialog, type AlvoRegistro } from "@/components/saude/RegistroSaudeDialog";
+import { SeletorPessoa } from "@/components/saude/SeletorPessoa";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { usePessoasCasa } from "@/hooks/usePessoasCasa";
+import {
+  useExcluirConsulta,
+  useExcluirEvento,
+  useExcluirExame,
+  useSaude,
+  type Consulta,
+  type EventoSaude,
+  type Exame,
+} from "@/hooks/useSaude";
+import {
+  agruparIndicadores,
+  AVISO_PRIVACIDADE_SAUDE,
+  AVISO_SAUDE,
+  chavePessoa,
+  filtrarLinhaDoTempo,
+  lembretesDeRetorno,
+  montarLinhaDoTempo,
+  nomePessoa,
+  PESSOA_COMPARTILHADO,
+  PESSOA_EU,
+  type ItemLinhaTempo,
+  type TipoLinhaTempo,
+} from "@/lib/saude-regras";
 
-export const Route = createFileRoute("/_authenticated/exames")({ component: Exames });
-function Exames() {
-  const qc = useQueryClient(); const input = useRef<HTMLInputElement>(null);
-  const [titulo, setTitulo] = useState(""); const [data, setData] = useState(""); const [laboratorio, setLaboratorio] = useState(""); const [compartilhar, setCompartilhar] = useState(false); const [medicoes, setMedicoes] = useState<MedicaoRascunho[]>([]); const [lendo, setLendo] = useState(false); const [origem, setOrigem] = useState<"manual" | "imagem" | "pdf">("manual");
-  const { data: exames = [] } = useQuery({ queryKey: ["exames"], queryFn: async () => { const { data, error } = await (supabase as any).from("exames_registros").select("*, exame_medicoes(*)").eq("status_importacao", "aprovado").order("data_exame", { ascending: false }); if (error) throw error; return data ?? []; } });
-  const salvar = useMutation({ mutationFn: async () => { if (!titulo.trim()) throw new Error("Informe um título para o exame."); const { data: me } = await supabase.auth.getUser(); const { data: profile } = await (supabase as any).from("profiles").select("grupo_id").eq("id", me.user?.id ?? "").single(); const { data: exame, error } = await (supabase as any).from("exames_registros").insert({ user_id: me.user?.id, grupo_id: profile?.grupo_id, titulo: titulo.trim(), laboratorio: laboratorio || null, data_exame: data || null, compartilhado_grupo: compartilhar, origem, status_importacao: "aprovado", revisado_em: new Date().toISOString() }).select("id").single(); if (error) throw error; const selecionadas = medicoes.filter((m) => m.incluir).map((m) => ({ exame_id: exame.id, indicador: m.indicador, valor: m.valor, valor_texto: m.valorTexto, unidade: m.unidade || null, referencia: m.referencia || null, data_medicao: data || new Date().toISOString().slice(0, 10), aprovado_em: new Date().toISOString() })); if (selecionadas.length) { const { error: medicaoErro } = await (supabase as any).from("exame_medicoes").insert(selecionadas); if (medicaoErro) throw medicaoErro; } }, onSuccess: () => { setTitulo(""); setData(""); setLaboratorio(""); setMedicoes([]); setOrigem("manual"); qc.invalidateQueries({ queryKey: ["exames"] }); toast.success("Exame e resultados aprovados foram salvos."); }, onError: (e: any) => toast.error(e.message) });
-  async function importar(files: FileList | null) { const arquivo = files?.[0]; if (!arquivo) return; if (arquivo.size > 10 * 1024 * 1024) { toast.error("O arquivo pode ter até 10 MB."); return; } setLendo(true); try { const texto = await textoDeExame(arquivo); const achados = medicoesDoTexto(texto); setMedicoes(achados); setTitulo((v) => v || arquivo.name.replace(/\.[^.]+$/, "")); setOrigem(arquivo.type === "application/pdf" ? "pdf" : "imagem"); toast.success(achados.length ? `${achados.length} resultados encontrados. Revise antes de aprovar.` : "Arquivo lido. Adicione os resultados manualmente se necessário."); } catch (e: any) { toast.error(e.message || "Não foi possível ler o arquivo."); } finally { setLendo(false); if (input.current) input.current.value = ""; } }
-  function adicionarLinha() { setMedicoes([...medicoes, { indicador: "", valorTexto: "", valor: null, unidade: "", referencia: "", incluir: true }]); }
-  return <AppLayout title="Exames" description="Histórico de saúde privado por padrão" actions={<CompartilharExames />}><div className="grid gap-6 xl:grid-cols-[1.2fr_.8fr]"><Card><CardContent className="space-y-4 p-6"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-lg font-semibold"><FileHeart className="size-5 text-primary" /> Importar ou registrar</h2><input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => importar(e.target.files)} /><Button variant="outline" disabled={lendo} onClick={() => input.current?.click()}><FileUp className="size-4" /> {lendo ? "Lendo..." : "Importar PDF ou imagem"}</Button></div><p className="text-xs text-muted-foreground">A leitura gera só uma prévia: nada é salvo sem sua aprovação. Exames são dados sensíveis (LGPD): cadastre só os seus ou de quem você tem autorização.</p><div className="grid gap-3 sm:grid-cols-2"><Input placeholder="Título, ex.: Hemograma" value={titulo} onChange={(e) => setTitulo(e.target.value)} /><Input placeholder="Laboratório" value={laboratorio} onChange={(e) => setLaboratorio(e.target.value)} /><div><Label>Data do exame</Label><Input type="date" value={data} onChange={(e) => setData(e.target.value)} /></div><label className="flex items-end gap-2 pb-2 text-sm"><Checkbox checked={compartilhar} onCheckedChange={(v) => setCompartilhar(v === true)} /> Compartilhar este exame com familiares</label></div><div className="space-y-3 rounded-2xl border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><b className="text-sm font-semibold">Resultados para revisar</b><Button size="sm" variant="ghost" onClick={adicionarLinha}><Plus className="size-4" /> Linha manual</Button></div>{medicoes.length === 0 && <p className="py-2 text-sm text-muted-foreground">Importe um arquivo ou inclua uma linha manual.</p>}{medicoes.map((m, i) => <div className="grid grid-cols-[auto_1fr_24] gap-2 rounded-xl bg-muted/50 p-2 sm:grid-cols-[auto_1.5fr_.7fr_.7fr_1fr_24]" key={i}><Checkbox className="mt-2" checked={m.incluir} onCheckedChange={(v) => setMedicoes(medicoes.map((x,j) => j === i ? { ...x, incluir: v === true } : x))} /><Input placeholder="Indicador" value={m.indicador} onChange={(e) => setMedicoes(medicoes.map((x,j) => j === i ? { ...x, indicador: e.target.value } : x))} /><Input placeholder="Resultado" value={m.valorTexto} onChange={(e) => setMedicoes(medicoes.map((x,j) => j === i ? { ...x, valorTexto: e.target.value, valor: Number(e.target.value.replace(",", ".")) || null } : x))} /><Input placeholder="Unidade" value={m.unidade} onChange={(e) => setMedicoes(medicoes.map((x,j) => j === i ? { ...x, unidade: e.target.value } : x))} /><Input placeholder="Referência" value={m.referencia} onChange={(e) => setMedicoes(medicoes.map((x,j) => j === i ? { ...x, referencia: e.target.value } : x))} /><button aria-label="Remover resultado" className="text-muted-foreground" onClick={() => setMedicoes(medicoes.filter((_,j) => j !== i))}>×</button></div>)}</div><Button disabled={!titulo.trim() || salvar.isPending} onClick={() => salvar.mutate()}><Save className="size-4" /> Aprovar selecionados e salvar</Button></CardContent></Card><Card><CardContent className="space-y-4 p-6"><h2 className="text-lg font-semibold">Linha do tempo</h2>{exames.length === 0 ? <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-8 text-center"><div className="flex size-12 items-center justify-center rounded-full bg-muted"><FileHeart className="size-5 text-muted-foreground" /></div><p className="text-sm text-muted-foreground">Nenhum exame salvo ainda.</p><Button variant="outline" size="sm" disabled={lendo} onClick={() => input.current?.click()}><FileUp className="size-4" /> Importar exame</Button></div> : exames.map((e: any) => <div key={e.id} className="rounded-2xl border p-4"><b className="font-semibold">{e.titulo}</b><p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{e.data_exame ?? "Sem data"}{e.laboratorio ? ` · ${e.laboratorio}` : ""} · {e.compartilhado_grupo ? "Compartilhado" : "Privado"}</p>{e.exame_medicoes?.length > 0 && <p className="mt-2 text-xs text-muted-foreground tabular-nums">{e.exame_medicoes.map((m: any) => `${m.indicador}: ${m.valor_texto ?? m.valor ?? ""} ${m.unidade ?? ""}`).join(" · ")}</p>}</div>)}</CardContent></Card></div></AppLayout>;
+// 05/12/2026 (Control Tudo): o módulo Exames virou Saúde. A rota continua /exames para não quebrar menu e links.
+// Componentes em src/components/saude, dados em src/hooks/useSaude.ts, regras em src/lib/saude-regras.ts.
+// Espelho no app: controlall/src/app/mais/exames.tsx.
+export const Route = createFileRoute("/_authenticated/exames")({
+  head: () => ({ meta: [{ title: "Saúde | Control ALL" }] }),
+  component: Saude,
+});
+
+const hojeISO = () => new Date().toLocaleDateString("sv-SE");
+// Listas vazias fixas, para os cálculos memorizados não refazerem a cada desenho da tela.
+const SEM_EXAMES: Exame[] = [];
+const SEM_CONSULTAS: Consulta[] = [];
+const SEM_EVENTOS: EventoSaude[] = [];
+
+function Saude() {
+  const { data: pessoas = [] } = usePessoasCasa();
+  const { data: saude, isLoading, error } = useSaude();
+  const excluirExame = useExcluirExame();
+  const excluirConsulta = useExcluirConsulta();
+  const excluirEvento = useExcluirEvento();
+  const [pessoa, setPessoa] = useState<string>(PESSOA_EU);
+  const [aba, setAba] = useState("linha");
+  const [tipos, setTipos] = useState<TipoLinhaTempo[]>([]);
+  const [alvo, setAlvo] = useState<AlvoRegistro | null>(null);
+
+  const meuId = saude?.meuId ?? null;
+  const exames = saude?.exames ?? SEM_EXAMES;
+  const consultas = saude?.consultas ?? SEM_CONSULTAS;
+  const eventos = saude?.eventos ?? SEM_EVENTOS;
+  const fichas = saude?.fichas ?? [];
+  const faltaBanco = saude?.faltaBanco ?? false;
+
+  const linha = useMemo(
+    () => montarLinhaDoTempo({ exames, consultas, eventos }, meuId),
+    [exames, consultas, eventos, meuId],
+  );
+  const chavesExtras = useMemo(() => [...new Set(linha.map((i) => i.pessoa))], [linha]);
+  const itensDaPessoa = useMemo(
+    () => filtrarLinhaDoTempo(linha, pessoa, tipos),
+    [linha, pessoa, tipos],
+  );
+  const series = useMemo(
+    () =>
+      agruparIndicadores(
+        exames
+          .filter((e) => chavePessoa(e, meuId) === pessoa)
+          .flatMap((e) =>
+            e.exame_medicoes.map((m) => ({
+              indicador: m.indicador,
+              valor: m.valor,
+              valor_texto: m.valor_texto,
+              unidade: m.unidade,
+              referencia: m.referencia,
+              data: m.data_medicao ?? e.data_exame,
+              exameId: e.id,
+              exameTitulo: e.titulo,
+            })),
+          ),
+      ),
+    [exames, meuId, pessoa],
+  );
+  const lembretes = useMemo(
+    () => lembretesDeRetorno(consultas, hojeISO(), meuId).filter((l) => l.pessoa === pessoa),
+    [consultas, meuId, pessoa],
+  );
+
+  const nome = nomePessoa(pessoa, pessoas);
+  const cadastro = pessoas.find((p) => p.id === pessoa) ?? null;
+  const ficha =
+    pessoa === PESSOA_EU
+      ? fichas.find((f) => !f.pessoa_id && f.user_id === meuId)
+      : pessoa === PESSOA_COMPARTILHADO
+        ? fichas.find((f) => !f.pessoa_id && f.user_id !== meuId)
+        : (fichas.find((f) => f.pessoa_id === pessoa && f.user_id === meuId) ??
+          fichas.find((f) => f.pessoa_id === pessoa));
+  const podeCriar = pessoa !== PESSOA_COMPARTILHADO;
+
+  function resumoDoItem(i: ItemLinhaTempo): string {
+    if (i.origem === "exame")
+      return (exames.find((e) => e.id === i.id)?.exame_medicoes ?? [])
+        .map((m) => `${m.indicador}: ${m.valor_texto ?? m.valor ?? ""} ${m.unidade ?? ""}`.trim())
+        .join(" · ");
+    if (i.origem === "consulta") {
+      const c = consultas.find((x) => x.id === i.id);
+      return [
+        c?.anotacoes,
+        c?.retorno_previsto
+          ? `Retorno previsto: ${c.retorno_previsto.slice(8, 10)}/${c.retorno_previsto.slice(5, 7)}/${c.retorno_previsto.slice(0, 4)}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    return eventos.find((x) => x.id === i.id)?.anotacoes ?? "";
+  }
+
+  function editar(i: ItemLinhaTempo) {
+    if (i.origem === "exame") {
+      const registro = exames.find((e) => e.id === i.id);
+      if (registro) setAlvo({ tipo: "exame", registro });
+    } else if (i.origem === "consulta") {
+      const registro = consultas.find((c) => c.id === i.id);
+      if (registro) setAlvo({ tipo: "consulta", registro });
+    } else {
+      const registro = eventos.find((e) => e.id === i.id);
+      if (registro) setAlvo({ tipo: "evento", registro });
+    }
+  }
+
+  function excluir(i: ItemLinhaTempo) {
+    const fim = {
+      onSuccess: () => toast.success("Registro excluído."),
+      onError: (e: any) => toast.error(e?.message ?? "Não foi possível excluir."),
+    };
+    if (i.origem === "exame") {
+      const registro = exames.find((e) => e.id === i.id);
+      if (registro && window.confirm("Excluir este exame, os resultados e o arquivo anexado?"))
+        excluirExame.mutate(registro, fim);
+    } else if (i.origem === "consulta") {
+      const registro = consultas.find((c) => c.id === i.id);
+      if (
+        registro &&
+        window.confirm(
+          registro.despesa_id
+            ? "Excluir esta consulta? A despesa lançada em Finanças também será excluída."
+            : "Excluir esta consulta?",
+        )
+      )
+        excluirConsulta.mutate(registro, fim);
+    } else {
+      const registro = eventos.find((e) => e.id === i.id);
+      if (
+        registro &&
+        window.confirm(
+          registro.despesa_id
+            ? "Excluir este evento? A despesa lançada em Finanças também será excluída."
+            : "Excluir este evento?",
+        )
+      )
+        excluirEvento.mutate(registro, fim);
+    }
+  }
+
+  return (
+    <AppLayout
+      title="Saúde"
+      description="Exames, consultas e ficha de cada pessoa da casa, privados por padrão"
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <PessoasCasaBotao />
+          <CompartilharExames />
+        </div>
+      }
+    >
+      <div className="space-y-5">
+        <div className="flex items-start gap-3 rounded-2xl border bg-muted/40 p-4 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <p>
+            {AVISO_SAUDE} {AVISO_PRIVACIDADE_SAUDE}
+          </p>
+        </div>
+
+        {error && (
+          <p className="rounded-2xl border border-destructive/40 p-4 text-sm text-destructive">
+            Não foi possível carregar os registros de saúde. Atualize a página para tentar de novo.
+          </p>
+        )}
+        {faltaBanco && (
+          <p className="rounded-2xl border p-4 text-sm text-muted-foreground">
+            Consultas, eventos e ficha ainda não estão disponíveis nesta conta. Os exames continuam
+            funcionando.
+          </p>
+        )}
+
+        <SeletorPessoa
+          pessoas={pessoas}
+          chavesExtras={chavesExtras}
+          valor={pessoa}
+          onChange={(c) => {
+            setPessoa(c);
+            setTipos([]);
+          }}
+        />
+
+        {lembretes.length > 0 && (
+          <ul className="space-y-1 rounded-2xl border p-4">
+            {lembretes.map((l) => (
+              <li key={l.consultaId} className="flex items-center gap-2 text-sm">
+                <BellRing className="size-4 shrink-0 text-primary" /> {l.mensagem}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <Tabs value={aba} onValueChange={setAba}>
+          <TabsList className="h-auto flex-wrap justify-start">
+            <TabsTrigger value="linha">Linha do tempo</TabsTrigger>
+            <TabsTrigger value="exame">Novo exame</TabsTrigger>
+            <TabsTrigger value="evolucao">Evolução</TabsTrigger>
+            <TabsTrigger value="ficha">Ficha de saúde</TabsTrigger>
+            <TabsTrigger value="gastos">Gastos</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="linha" className="space-y-4">
+            {podeCriar && (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => setAba("exame")}>
+                  <Plus className="size-4" /> Exame
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={faltaBanco}
+                  onClick={() => setAlvo({ tipo: "consulta" })}
+                >
+                  <Plus className="size-4" /> Consulta
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={faltaBanco}
+                  onClick={() => setAlvo({ tipo: "evento" })}
+                >
+                  <Plus className="size-4" /> Vacina, cirurgia ou outro
+                </Button>
+              </div>
+            )}
+            {isLoading ? (
+              <p className="text-sm text-muted-foreground">Carregando...</p>
+            ) : (
+              <LinhaDoTempoSaude
+                itens={itensDaPessoa}
+                tipos={tipos}
+                onTipos={setTipos}
+                resumoDoItem={resumoDoItem}
+                onEditar={editar}
+                onExcluir={excluir}
+              />
+            )}
+          </TabsContent>
+
+          <TabsContent value="exame">
+            {podeCriar ? (
+              <ExameNovo pessoaChave={pessoa} nome={nome} onSalvo={() => setAba("linha")} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Escolha "Eu" ou uma pessoa da casa para registrar um exame.
+              </p>
+            )}
+          </TabsContent>
+
+          <TabsContent value="evolucao">
+            <EvolucaoIndicadores series={series} />
+          </TabsContent>
+
+          <TabsContent value="ficha">
+            <FichaSaude
+              pessoaChave={pessoa}
+              nome={nome}
+              nascimento={cadastro?.nascimento ?? null}
+              ficha={ficha ?? null}
+              meuId={meuId}
+              bloqueada={faltaBanco}
+            />
+          </TabsContent>
+
+          <TabsContent value="gastos">
+            <GastosSaude itens={linha} pessoas={pessoas} />
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      <RegistroSaudeDialog
+        alvo={alvo}
+        pessoaPadrao={pessoa}
+        pessoas={pessoas}
+        meuId={meuId}
+        onFechar={() => setAlvo(null)}
+      />
+    </AppLayout>
+  );
 }

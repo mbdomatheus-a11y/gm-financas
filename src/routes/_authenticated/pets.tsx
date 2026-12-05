@@ -1,31 +1,204 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { Camera, PawPrint, Syringe } from "lucide-react";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { AlertTriangle, PawPrint, Plus } from "lucide-react";
+
 import { AppLayout } from "@/components/AppLayout";
-import { Button } from "@/components/ui/button";
 import { CompartilharPet } from "@/components/CompartilharModulos";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
-import { ocrImagem } from "@/lib/ocr";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Vazio } from "@/components/pets/comum";
+import { carregarPets, urlsFotos, type Pet } from "@/components/pets/dados";
+import { CartaoPerfil, DialogoPet, FotoPet } from "@/components/pets/PerfilPet";
+import { SecaoConsultas } from "@/components/pets/SecaoConsultas";
+import { SecaoCuidados } from "@/components/pets/SecaoCuidados";
+import { SecaoCustos, SecaoLinhaDoTempo } from "@/components/pets/SecaoHistorico";
+import { SecaoPeso } from "@/components/pets/SecaoPeso";
+import { SecaoRacao } from "@/components/pets/SecaoRacao";
+import { SecaoVacinas } from "@/components/pets/SecaoVacinas";
+import { avisosPet, idadePet } from "@/lib/pet-regras";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/pets")({ component: PetsPage });
-const sugestoes: Record<string, string[]> = { "Cão": ["Múltipla canina", "Antirrábica", "Gripe canina", "Giárdia", "Bordetella"], "Gato": ["Múltipla felina", "Antirrábica", "FeLV"] };
-const vazioPet = { nome: "", especie: "Cão", raca: "", nascimento: "", sexo: "nao_informado", pelagem: "", restricoes: "", observacao: "" };
-const vazioVacina = { nome: "", aplicada_em: "", proxima_dose_em: "", fabricante: "", lote: "", validade_em: "", veterinario: "", crmv: "", observacao: "" };
+
+// Mesmas seções, na mesma ordem, do app (controlall/src/app/mais/pets.tsx).
+const SECOES = [
+  { id: "racao", rotulo: "Ração" },
+  { id: "vacinas", rotulo: "Vacinas" },
+  { id: "cuidados", rotulo: "Cuidados" },
+  { id: "peso", rotulo: "Peso" },
+  { id: "consultas", rotulo: "Consultas" },
+  { id: "linha", rotulo: "Linha do tempo" },
+  { id: "custos", rotulo: "Custos" },
+] as const;
 
 function PetsPage() {
-  const qc = useQueryClient(); const upload = useRef<HTMLInputElement>(null);
-  const [pet, setPet] = useState(vazioPet); const [vacina, setVacina] = useState(vazioVacina); const [petId, setPetId] = useState(""); const [lendo, setLendo] = useState(false); const [textoLido, setTextoLido] = useState("");
-  const { data: pets = [] } = useQuery({ queryKey: ["pets"], queryFn: async () => { const { data, error } = await (supabase as any).from("pet_animais").select("*").order("nome"); if (error) throw error; return data ?? []; } });
-  const { data: vacinas = [] } = useQuery({ queryKey: ["pet-vacinas"], queryFn: async () => { const { data, error } = await (supabase as any).from("pet_vacinas").select("*").order("proxima_dose_em"); if (error) throw error; return data ?? []; } });
-  const addPet = useMutation({ mutationFn: async () => { const { data: me } = await supabase.auth.getUser(); const { data: profile } = await (supabase as any).from("profiles").select("grupo_id").eq("id", me.user?.id ?? "").single(); const { error } = await (supabase as any).from("pet_animais").insert({ ...pet, nascimento: pet.nascimento || null, grupo_id: profile?.grupo_id, sexo: pet.sexo === "nao_informado" ? null : pet.sexo }); if (error) throw error; }, onSuccess: () => { setPet(vazioPet); qc.invalidateQueries({ queryKey: ["pets"] }); toast.success("Pet cadastrado."); }, onError: (e: any) => toast.error(e.message) });
-  const addVacina = useMutation({ mutationFn: async () => { const animal = pets.find((p: any) => p.id === petId); if (!animal || !vacina.nome.trim()) throw new Error("Escolha o pet e informe a vacina."); const { error } = await (supabase as any).from("pet_vacinas").insert({ ...vacina, pet_id: petId, grupo_id: animal.grupo_id, nome: vacina.nome.trim(), aplicada_em: vacina.aplicada_em || null, proxima_dose_em: vacina.proxima_dose_em || null, validade_em: vacina.validade_em || null, origem: textoLido ? "imagem" : "manual", revisada_em: new Date().toISOString() }); if (error) throw error; }, onSuccess: () => { setVacina(vazioVacina); setTextoLido(""); qc.invalidateQueries({ queryKey: ["pet-vacinas"] }); toast.success("Vacina registrada e revisada."); }, onError: (e: any) => toast.error(e.message) });
-  async function lerCarteirinha(files: FileList | null) { const arquivo = files?.[0]; if (!arquivo) return; if (!arquivo.type.startsWith("image/")) { toast.error("Envie uma foto da carteirinha."); return; } setLendo(true); try { const texto = await ocrImagem(arquivo); setTextoLido(texto); const nome = texto.match(/(?:vacina|vaccine)\s*[:\-]?\s*([^\n]{3,60})/i)?.[1]?.trim(); const lote = texto.match(/(?:lote|lot)\s*[:#]?\s*([A-Z0-9/-]{3,30})/i)?.[1]; const validade = texto.match(/(?:venc(?:imento)?|val(?:idade)?)\s*[:\-]?\s*(\d{2}[/-]\d{2}[/-]\d{2,4})/i)?.[1]; setVacina((v) => ({ ...v, nome: nome || v.nome, lote: lote || v.lote, observacao: `${v.observacao}${v.observacao ? "\n" : ""}Texto lido para conferência: ${texto.slice(0, 500)}` })); toast.success("Leitura concluída. Confira todos os campos antes de salvar."); } catch { toast.error("Não foi possível ler a imagem. Você pode preencher os campos manualmente."); } finally { setLendo(false); if (upload.current) upload.current.value = ""; } }
-  return <AppLayout title="Pet" description="Cadastro, carteira de vacinação e cuidados" actions={<CompartilharPet />}><div className="grid gap-6 xl:grid-cols-2"><Card><CardContent className="space-y-4 p-6"><h2 className="flex items-center gap-2 text-lg font-semibold"><PawPrint className="size-5 text-primary" /> Perfil do pet</h2><div className="grid gap-3 sm:grid-cols-2"><Input placeholder="Nome do pet" value={pet.nome} onChange={(e) => setPet({ ...pet, nome: e.target.value })} /><Input placeholder="Espécie, ex.: Cão ou Gato" value={pet.especie} onChange={(e) => setPet({ ...pet, especie: e.target.value })} /><Input placeholder="Raça" value={pet.raca} onChange={(e) => setPet({ ...pet, raca: e.target.value })} /><Input placeholder="Pelagem" value={pet.pelagem} onChange={(e) => setPet({ ...pet, pelagem: e.target.value })} /><Input type="date" aria-label="Data de nascimento" value={pet.nascimento} onChange={(e) => setPet({ ...pet, nascimento: e.target.value })} /><select className="h-11 rounded-xl border bg-background px-3 text-sm" value={pet.sexo} onChange={(e) => setPet({ ...pet, sexo: e.target.value })}><option value="nao_informado">Sexo não informado</option><option value="macho">Macho</option><option value="femea">Fêmea</option></select></div><Textarea placeholder="Restrições, alergias, cuidados e observações" value={`${pet.restricoes}${pet.observacao ? `\n${pet.observacao}` : ""}`} onChange={(e) => setPet({ ...pet, restricoes: e.target.value })} /><Button disabled={!pet.nome.trim()} onClick={() => addPet.mutate()}>Salvar perfil</Button><div className="space-y-2">{pets.length === 0 && <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-6 text-center"><div className="flex size-12 items-center justify-center rounded-full bg-muted"><PawPrint className="size-5 text-muted-foreground" /></div><p className="text-sm text-muted-foreground">Nenhum pet cadastrado ainda.</p></div>}{pets.map((p: any) => <div key={p.id} className="rounded-2xl border p-4"><b className="font-semibold">{p.nome}</b><p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{p.especie}{p.raca ? ` · ${p.raca}` : ""}{p.nascimento ? ` · Nasc.: ${p.nascimento}` : ""}</p></div>)}</div></CardContent></Card>
-    <Card><CardContent className="space-y-4 p-6"><h2 className="flex items-center gap-2 text-lg font-semibold"><Syringe className="size-5 text-primary" /> Carteira e revacinação</h2><select className="h-11 w-full rounded-xl border bg-background px-3 text-sm" value={petId} onChange={(e) => setPetId(e.target.value)}><option value="">Escolha o pet</option>{pets.map((p: any) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select><input ref={upload} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => lerCarteirinha(e.target.files)} /><Button variant="outline" disabled={lendo} onClick={() => upload.current?.click()}><Camera className="size-4" /> {lendo ? "Lendo carteirinha..." : "Ler foto da carteirinha"}</Button><p className="text-xs text-muted-foreground">A leitura é um rascunho. Confira tudo antes de salvar.</p><div className="grid gap-3 sm:grid-cols-2"><Input placeholder="Vacina" value={vacina.nome} onChange={(e) => setVacina({ ...vacina, nome: e.target.value })} /><Input placeholder="Fabricante" value={vacina.fabricante} onChange={(e) => setVacina({ ...vacina, fabricante: e.target.value })} /><Input placeholder="Lote" value={vacina.lote} onChange={(e) => setVacina({ ...vacina, lote: e.target.value })} /><Input type="date" aria-label="Validade do produto" value={vacina.validade_em} onChange={(e) => setVacina({ ...vacina, validade_em: e.target.value })} /><div><Label>Aplicação</Label><Input type="date" value={vacina.aplicada_em} onChange={(e) => setVacina({ ...vacina, aplicada_em: e.target.value })} /></div><div><Label>Próxima dose</Label><Input type="date" value={vacina.proxima_dose_em} onChange={(e) => setVacina({ ...vacina, proxima_dose_em: e.target.value })} /></div><Input placeholder="Veterinário" value={vacina.veterinario} onChange={(e) => setVacina({ ...vacina, veterinario: e.target.value })} /><Input placeholder="CRMV" value={vacina.crmv} onChange={(e) => setVacina({ ...vacina, crmv: e.target.value })} /></div>{petId && <div className="flex flex-wrap gap-2">{(sugestoes[pets.find((p:any)=>p.id===petId)?.especie] ?? []).map((s) => <Button key={s} size="sm" variant="secondary" onClick={() => setVacina({ ...vacina, nome: s })}>{s}</Button>)}</div>}<Textarea placeholder="Observações" value={vacina.observacao} onChange={(e) => setVacina({ ...vacina, observacao: e.target.value })} /><Button disabled={!petId || !vacina.nome.trim()} onClick={() => addVacina.mutate()}>Confirmar e salvar vacina</Button><p className="text-xs text-muted-foreground">Sugestões só para organizar. Reforços são definidos com o veterinário.</p><div className="space-y-2">{vacinas.length === 0 && <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-6 text-center"><div className="flex size-12 items-center justify-center rounded-full bg-muted"><Syringe className="size-5 text-muted-foreground" /></div><p className="text-sm text-muted-foreground">Nenhuma vacina registrada.</p></div>}{vacinas.map((v: any) => <div key={v.id} className="rounded-2xl border p-4"><b className="font-semibold">{v.nome}</b><p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{pets.find((p: any) => p.id === v.pet_id)?.nome ?? "Pet"} · próxima dose: {v.proxima_dose_em ?? "a definir"}</p></div>)}</div></CardContent></Card></div></AppLayout>;
+  const {
+    data: dados,
+    isLoading,
+    error,
+  } = useQuery({ queryKey: ["pets-dados"], queryFn: carregarPets });
+  const pets = dados?.pets ?? [];
+  const { data: fotos = {} } = useQuery({
+    queryKey: ["pets-fotos", pets.map((p) => `${p.id}:${p.foto_path ?? ""}`).join("|")],
+    queryFn: () => urlsFotos(pets),
+    enabled: pets.some((p) => p.foto_path),
+    staleTime: 30 * 60_000,
+  });
+  const [petId, setPetId] = useState("");
+  const [secao, setSecao] = useState<string>("racao");
+  const [dialogo, setDialogo] = useState<{ pet: Pet | null } | null>(null);
+
+  const pet = pets.find((p) => p.id === petId) ?? pets[0] ?? null;
+  const nomes = Object.fromEntries(pets.map((p) => [p.id, p.nome]));
+  const avisos = dados ? avisosPet(dados, nomes) : [];
+
+  return (
+    <AppLayout
+      title="Pet"
+      description="Perfil, ração, vacinas, cuidados, peso, consultas e custos"
+      actions={
+        <div className="flex items-center gap-1">
+          <CompartilharPet />
+          <Button size="sm" onClick={() => setDialogo({ pet: null })}>
+            <Plus className="size-4" /> Novo pet
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-5">
+        {isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
+        {error && (
+          <p className="text-sm text-destructive">
+            Não foi possível carregar os pets. {(error as any)?.message ?? ""}
+          </p>
+        )}
+        {dados?.faltaBanco && (
+          <p className="rounded-2xl bg-warning/10 p-3 text-sm text-warning-foreground dark:text-warning">
+            Ração, cuidados, peso e consultas ainda não foram ativados no banco de dados. Perfil e
+            vacinas funcionam normalmente.
+          </p>
+        )}
+
+        {dados && pets.length === 0 && (
+          <Vazio icone={<PawPrint className="size-5" />} texto="Nenhum pet cadastrado ainda.">
+            <Button size="sm" onClick={() => setDialogo({ pet: null })}>
+              <Plus className="size-4" /> Cadastrar pet
+            </Button>
+          </Vazio>
+        )}
+
+        {avisos.length > 0 && (
+          <Card>
+            <CardContent className="space-y-1.5 p-4">
+              <h2 className="text-sm font-semibold">Precisa de atenção</h2>
+              {avisos.map((a) => (
+                <button
+                  key={a.chave}
+                  type="button"
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-lg px-1 py-0.5 text-left text-sm hover:bg-muted",
+                    a.urgencia === "critica"
+                      ? "text-destructive"
+                      : "text-warning-foreground dark:text-warning",
+                  )}
+                  onClick={() => {
+                    setPetId(a.pet_id);
+                    setSecao(
+                      a.tipo === "pet_racao"
+                        ? "racao"
+                        : a.tipo === "pet_vacina"
+                          ? "vacinas"
+                          : "cuidados",
+                    );
+                  }}
+                >
+                  <AlertTriangle className="size-4 shrink-0" /> {a.mensagem}
+                </button>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        {pets.length > 1 && (
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Escolha o pet">
+            {pets.map((p) => {
+              const ativo = p.id === pet?.id;
+              const idade = idadePet(p.nascimento);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={ativo}
+                  onClick={() => setPetId(p.id)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-2xl border p-2 pr-4 text-left transition-colors",
+                    ativo ? "border-primary bg-primary/5" : "hover:bg-muted",
+                  )}
+                >
+                  <FotoPet url={fotos[p.id]} nome={p.nome} tamanho="size-10" />
+                  <span>
+                    <span className="block text-sm font-semibold">{p.nome}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {idade ? idade.texto : p.especie}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {pet && dados && (
+          <>
+            <CartaoPerfil
+              pet={pet}
+              fotoUrl={fotos[pet.id]}
+              onEditar={() => setDialogo({ pet })}
+              aoExcluir={() => setPetId("")}
+            />
+            <Tabs value={secao} onValueChange={setSecao} className="space-y-4">
+              <TabsList className="h-auto flex-wrap justify-start">
+                {SECOES.map((s) => (
+                  <TabsTrigger key={s.id} value={s.id}>
+                    {s.rotulo}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <TabsContent value="racao">
+                <SecaoRacao key={pet.id} pet={pet} dados={dados} />
+              </TabsContent>
+              <TabsContent value="vacinas">
+                <SecaoVacinas key={pet.id} pet={pet} dados={dados} />
+              </TabsContent>
+              <TabsContent value="cuidados">
+                <SecaoCuidados key={pet.id} pet={pet} dados={dados} />
+              </TabsContent>
+              <TabsContent value="peso">
+                <SecaoPeso key={pet.id} pet={pet} dados={dados} />
+              </TabsContent>
+              <TabsContent value="consultas">
+                <SecaoConsultas key={pet.id} pet={pet} dados={dados} />
+              </TabsContent>
+              <TabsContent value="linha">
+                <SecaoLinhaDoTempo pet={pet} dados={dados} />
+              </TabsContent>
+              <TabsContent value="custos">
+                <SecaoCustos pet={pet} dados={dados} />
+              </TabsContent>
+            </Tabs>
+          </>
+        )}
+      </div>
+
+      <DialogoPet
+        aberto={!!dialogo}
+        pet={dialogo?.pet ?? null}
+        onFechar={() => setDialogo(null)}
+        aoSalvar={(id) => id && setPetId(id)}
+      />
+    </AppLayout>
+  );
 }

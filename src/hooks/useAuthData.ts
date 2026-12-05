@@ -17,13 +17,15 @@ export type ModuloGlobal =
   | "veiculo"
   | "exames"
   | "links"
-  | "open_finance";
+  | "open_finance"
+  | "calendario_familia"
+  | "vaquinha";
 
 /**
  * Módulos que nascem desligados (07/11/2026): enquanto a linha não existir em modulos_globais
  * (migration 20261107140000_modulo_open_finance.sql ainda não aplicada), contam como desligados.
  */
-const DESLIGADOS_POR_PADRAO: ReadonlySet<ModuloGlobal> = new Set<ModuloGlobal>(["open_finance"]);
+const DESLIGADOS_POR_PADRAO: ReadonlySet<ModuloGlobal> = new Set<ModuloGlobal>(["open_finance", "calendario_familia", "vaquinha"]);
 
 export function useModulosGlobais() {
   const listar = useServerFn(listarModulosDisponiveis);

@@ -6,7 +6,7 @@ const LIMIAR_ATENCAO_DIAS = 30;
 /** Troca de óleo/revisão: alerta quando faltar isso (ou menos) de KM rodado. */
 const LIMIAR_KM = 500;
 
-export type TipoAlertaVeiculo = "oleo" | "ipva" | "seguro";
+export type TipoAlertaVeiculo = "oleo" | "ipva" | "licenciamento" | "seguro";
 export type UrgenciaAlerta = "critica" | "atencao";
 
 export interface AlertaVeiculo {
@@ -25,6 +25,7 @@ interface VeiculoParaAlerta {
   data_proxima_troca_oleo: string | null;
   data_vencimento_ipva: string | null;
   data_vencimento_seguro: string | null;
+  data_vencimento_licenciamento?: string | null;
 }
 
 function urgenciaPorDias(dias: number): UrgenciaAlerta | null {
@@ -90,6 +91,14 @@ export function alertasDoVeiculo(v: VeiculoParaAlerta): AlertaVeiculo[] {
 
   const ipva = alertaData(v, "ipva", v.data_vencimento_ipva, "IPVA");
   if (ipva) alertas.push(ipva);
+
+  const licenciamento = alertaData(
+    v,
+    "licenciamento",
+    v.data_vencimento_licenciamento ?? null,
+    "Licenciamento",
+  );
+  if (licenciamento) alertas.push(licenciamento);
 
   const seguro = alertaData(v, "seguro", v.data_vencimento_seguro, "Seguro");
   if (seguro) alertas.push(seguro);

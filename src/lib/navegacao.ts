@@ -3,7 +3,7 @@
 // no app. Ver docs/navegacao.md.
 
 export type GrupoNavId = 'inicio' | 'financas' | 'planejar' | 'analisar' | 'organizar' | 'casa' | 'documentos' | 'ferramentas' | 'geral' | 'config' | 'admin';
-export type ModuloGlobalNav = 'financas' | 'lista' | 'notas' | 'calculadora' | 'pet' | 'onde_esta' | 'veiculo' | 'exames' | 'links' | 'open_finance';
+export type ModuloGlobalNav = 'financas' | 'lista' | 'notas' | 'calculadora' | 'pet' | 'onde_esta' | 'veiculo' | 'exames' | 'links' | 'open_finance' | 'calendario_familia' | 'vaquinha';
 export type PermNav = 'receitas' | 'despesas' | 'cartoes' | 'investimentos' | 'veiculos' | 'compartilhar' | 'importar';
 
 export type ItemNav = {
@@ -58,7 +58,8 @@ export const ITENS_NAV: ItemNav[] = [
   { id: 'lista', titulo: 'Lista', grupo: 'casa', site: '/lista-compras', app: '/lista', iconeSite: 'ShoppingCart', iconeApp: 'list.bullet.clipboard.fill', global: 'lista' },
   { id: 'veiculo', titulo: 'Veículo', grupo: 'casa', site: '/veiculos', app: '/mais/veiculos', iconeSite: 'Car', iconeApp: 'car.fill', global: 'veiculo', perm: 'veiculos' },
   { id: 'pet', titulo: 'Pet', grupo: 'casa', site: '/pets', app: '/mais/pets', iconeSite: 'PawPrint', iconeApp: 'pawprint.fill', global: 'pet' },
-  { id: 'exames', titulo: 'Exames', grupo: 'casa', site: '/exames', app: '/mais/exames', iconeSite: 'FileHeart', iconeApp: 'cross.case.fill', global: 'exames' },
+  { id: 'exames', titulo: 'Saúde', grupo: 'casa', site: '/exames', app: '/mais/exames', iconeSite: 'FileHeart', iconeApp: 'cross.case.fill', global: 'exames' },
+  { id: 'vaquinha', titulo: 'Vaquinha', grupo: 'casa', site: '/vaquinha', app: '/mais/vaquinha', iconeSite: 'ArrowLeftRight', iconeApp: 'arrow.left.arrow.right', global: 'vaquinha' },
   { id: 'onde-esta', titulo: 'Onde está', grupo: 'casa', site: '/onde-esta', app: '/mais/onde-esta', iconeSite: 'MapPin', iconeApp: 'mappin.circle.fill', global: 'onde_esta' },
 
   { id: 'notas', titulo: 'Notas fiscais', grupo: 'documentos', site: '/notas', app: '/notas', iconeSite: 'ReceiptText', iconeApp: 'doc.text.fill', global: 'notas' },
